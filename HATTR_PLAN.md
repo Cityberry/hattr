@@ -42,7 +42,7 @@ ilk denemeydi, oradaki kararlar ve `yayla.rs` mantığı buraya taşınır.
 
 ## 4. Fazlar
 
-### Faz 0 — Fork hijyeni (~1 oturum) ✅ (HATTR.app kurulumu henüz çalıştırılmadı)
+### Faz 0 — Fork hijyeni ✅ (izole build+çalıştırma; HATTR.app kurulumu henüz çalıştırılmadı)
 1. ✅ `just hattr-dev` (`scripts/hattr-dev`): `/var/tmp/hattr-dev` altında izole home/core/state, app id `hattr-dev`. Doğrulandı: gerçek core ve SSH bağlantıları etkilenmiyor.
 2. ✅ `just hattr-install` (`scripts/install-hattr-macos`): `~/Applications/HATTR.app`, bundle `dev.hattr.app`, core session `hattr`, home `~/.config/hattr-app`, CLI `~/.local/bin/hattr-app`. Not: makineler Herdr'dan ayrı, HATTR'a yeniden eklenir.
 3. ✅ Kaynaktan build güncelleme yapmaz (`src/update.rs`, `HERDR_APP_RELEASE` yok). CLI link sadece `Herdr.app` yolunda çalışır. HATTR, kurulu upstream `herdr-core` binary'sini ayrı session ile kullanır.
@@ -63,6 +63,19 @@ ilk denemeydi, oradaki kararlar ve `yayla.rs` mantığı buraya taşınır.
 - Layout: root'a sağ blok `{"id":"yayla-rail","size":{"px":44},"content":{"mod":"yayla"}}`.
 - `defaults/mods/yayla/`: kısa ad + renk, aktif vurgu, `+`, tıkla-geç, `agents()` ile diğer yaylalarda rozet.
 - Kısayollar `keys.macos.json` (`ctrl-1..9` space'lerde dolu; yayla için ör. `cmd-ctrl-1..9`).
+
+### Faz 3.5 — Herdr'dan taşıma + onboarding (~1 oturum, Yayla bitince)
+**Tek seferlik taşıma (kullanıcının Mac'i)** ve aynı mantıkla kalıcı "Herdr'dan içe aktar" özelliği:
+- Makineler: gerçek core'dan **salt okuma** `HC_SESSION=default hc machine ls --json`, sonra HATTR core'una
+  aynı `target`/`via`/`session` ile `hc machine add`. Gerçek core'a yazma YOK.
+- Uzak space'ler: kendiliğinden gelir. Makinenin `session` alanı boşsa uzak tarafın varsayılan core'una
+  bağlanılır; space'ler orada `"herdr-app"` dokümanında. Herdr ve HATTR aynı uzak space'leri "iki ekran" gibi paylaşır.
+  `rest` alanı korunduğu için HATTR'ın `yayla` etiketi Herdr'da bozulmaz. Doğrulanacak.
+- Yerel space'ler: gerçek core'daki `"herdr-app"` dokümanı okunur, HATTR'da space'ler klasör/isim/tab yapısıyla
+  yeniden oluşturulur. Çalışan terminal süreçleri taşınmaz (core'lar ayrı), pane'ler klasörlerinde yeniden açılır.
+- Taşıma sonrası: "Yaylalara dağıt" ekranı (space'leri sürükle/seç → yayla).
+- **Onboarding güncellemesi**: açılıştaki karşılama (`frame-welcome` overlay) HATTR markası + Yayla tanıtımı +
+  "Herdr'dan içe aktar" adımı.
 
 ### Faz 4 — Yayla bazlı ayarlar (~1-2 oturum)
 - `settings.json` global; `yayla.json` içinde override. Renk/tema `theme()` ile.
