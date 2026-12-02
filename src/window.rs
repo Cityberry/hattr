@@ -1023,8 +1023,12 @@ impl AppWindow {
 
     /// Changes settings.json from inside the app (the zoom keys). If the file
     /// is broken mid-edit, the change applies for now without touching it.
-    fn write_person(&mut self, change: impl FnOnce(&mut settings::Person), window: &mut Window, cx: &mut Context<Self>) {
-        // HATTR: change settings.json itself, not the yayla's settings over it.
+    fn write_person(&mut self, change: impl Fn(&mut settings::Person), window: &mut Window, cx: &mut Context<Self>) {
+        // HATTR: change settings.json itself; a key the shown yayla sets for
+        // itself changes in its file too, or the change wouldn't show.
+        if let Err(e) = settings::change_yayla_person(self.yayla.current_id(), &change) {
+            tracing::warn!("cannot write the yayla's settings: {e}");
+        }
         match settings::load_person() {
             Ok(mut global) => {
                 change(&mut global);
@@ -2217,8 +2221,8 @@ impl AppWindow {
         })).collect();
         let yaylas = self.yayla_json();
         // HATTR: every space with the yaylas that show it, for picking.
-        let all: Vec<Value> = m.spaces.iter().enumerate().map(|(i, p)| {
-            let name = model::space_json(m, p, i, None, &home)["name"].clone();
+        let all: Vec<Value> = m.spaces.iter().map(|p| {
+            let name = m.space_name(p, &home);
             let shown: Vec<&str> = self.yayla.yaylas().iter().filter(|y| self.yayla.shows_in(y, p)).map(|y| y.id.as_str()).collect();
             json!({ "id": p.id, "name": name, "machine": p.machine, "yaylas": shown })
         }).collect();
@@ -3596,9 +3600,22 @@ impl AppWindow {
                         return self.fail(e);
                     }
                 }
+                // What it shows, in the same step (a follow-up command could
+                // reach another yayla if this one failed).
+                if let Some(local) = a.get("local").and_then(Value::as_bool) {
+                    let _ = self.yayla.edit(&id, |y| y.local = local);
+                }
+                let list = |k: &str| a.get(k).and_then(Value::as_array).map(|v| v.iter().filter_map(Value::as_str).map(str::to_owned).collect::<Vec<_>>()).unwrap_or_default();
+                for m in list("machines") {
+                    let _ = self.yayla.set_machine(&id, &m, true);
+                }
+                for sp in list("picked") {
+                    let _ = self.yayla.pick(&id, &sp, true);
+                }
                 if Self::focus(a).unwrap_or(true) {
                     self.yayla.select(&id);
                     self.pick_yayla_space();
+                    self.reload_config(window, cx);
                 }
                 self.save_yayla();
                 self.answer(Ok(json!({ "yayla": id })));
@@ -3670,9 +3687,12 @@ impl AppWindow {
             "space.yayla" => {
                 let Some(id) = Self::owned(a, "id").or_else(|| self.model.active.clone()) else { return self.fail("no space to move") };
                 let Some(to) = Self::owned(a, "yayla").filter(|y| self.yayla.get(y).is_some()) else { return self.fail("space.yayla needs an existing yayla") };
-                let Some(space) = self.model.space_mut(&id) else { return self.fail(format!("no space {id:?}")) };
-                self.yayla.tag(space, &to);
+                // Picked on this Mac: shows there whatever its machine, and
+                // nothing is written to the machine.
+                if self.model.space(&id).is_none() { return self.fail(format!("no space {id:?}")) }
+                if let Err(e) = self.yayla.pick(&to, &id, true) { return self.fail(e); }
                 self.pick_yayla_space_if_hidden();
+                self.save_yayla();
             }
             // ---- tabs
             "tab.new" => {
@@ -6369,6 +6389,10 @@ fn shadow(el: Div, s: Option<&str>) -> Div {
 
 impl Render for AppWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // HATTR: the yayla changed on its own (following an agent): its settings.
+        if self.watched.yayla_settings.as_ref().is_some_and(|(id, _)| id != self.yayla.current_id()) {
+            self.reload_config(window, cx);
+        }
         crate::bench::count(&crate::bench::WINDOW);
         let _timed = crate::bench::timed(&crate::bench::WINDOW_US);
         crate::bench::frame_start();

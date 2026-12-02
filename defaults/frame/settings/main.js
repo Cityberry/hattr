@@ -87,6 +87,9 @@ export default class Settings extends View {
   }
 
   file() {
+    // Only Look, Keyboard and Alerts have a yayla's own settings; and only
+    // the shown yayla's.
+    if (!["look", "keyboard", "alerts"].includes(this.section) || this.scope !== this.scopeYayla()?.id) this.scope = "all";
     return this.scope === "all" ? `${appHome()}/settings.json` : `${appHome()}/yaylas/${this.scope}.json`;
   }
 
@@ -107,7 +110,7 @@ export default class Settings extends View {
   scopeBar(t, cx) {
     const y = this.scopeYayla();
     if (!y) return null;
-    if (this.scope !== "all" && this.scope !== y.id) this.scope = "all";
+    if (this.scope !== "all" && this.scope !== y.id) this.setScope("all", cx);
     const pill = (id, label, color, on) => h_flex().id(`st-scope-${id}`).h(26).px(10).gap(6).items_center().rounded(7)
       .cursor_pointer().text_size(12.5)
       .when(on, (el) => el.bg(t.raised).border_1().border_color(color ?? t.border).text_color(t.foreground))

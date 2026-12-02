@@ -264,6 +264,11 @@ impl Book {
     }
 
     pub fn set_machine(&mut self, id: &str, machine: &str, shown: bool) -> Result<(), String> {
+        // Placed by hand: it isn't new any more, so connecting later doesn't
+        // add it to the shown yayla again.
+        if !machine.is_empty() {
+            self.seen.insert(machine.to_owned());
+        }
         self.edit(id, |y| {
             if shown {
                 y.machines.insert(machine.to_owned());

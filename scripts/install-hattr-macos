@@ -42,6 +42,14 @@ for kv in "HC_SESSION hattr" "HERDR_APP_HOME $HOME/.config/hattr-app" "HERDR_APP
 done
 /usr/libexec/PlistBuddy -c "Add :LSEnvironment:PATH string $HOME/.local/bin:/opt/homebrew/bin:$PATH" "$app/Contents/Info.plist"
 codesign --force --sign - "$app"
-ln -sfn "$app/Contents/MacOS/HATTR" "$HOME/.local/bin/hattr-app"
+# A wrapper, not a link: started from a shell the binary would otherwise use
+# Herdr's own core session and app folder.
+rm -f "$HOME/.local/bin/hattr-app"
+cat > "$HOME/.local/bin/hattr-app" <<WRAP
+#!/bin/sh
+export HC_SESSION=hattr HERDR_APP_HOME="\$HOME/.config/hattr-app" HERDR_APP_ID=hattr
+exec "$app/Contents/MacOS/HATTR" "\$@"
+WRAP
+chmod +x "$HOME/.local/bin/hattr-app"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app"
 echo "Installed $app. Quit and reopen HATTR to use the new build."
