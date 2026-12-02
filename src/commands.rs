@@ -50,6 +50,16 @@ pub const COMMANDS: &[Command] = &[
     // What you see.
     cmd("space.select", &[opt("index"), opt("id")], "Show a space (by position or id)."),
     cmd("space.next", &[], "Show the next space."),
+    // HATTR: yaylas group spaces and machines; a screen shows one at a time.
+    cmd("yayla.list", &[], "List the yaylas: id, index, label, short, color, local, machines, spaces (how many), current, default."),
+    cmd("yayla.new", &[req("label"), opt("focus")], "Make a yayla (label: its name); it is shown at once unless focus is false."),
+    cmd("yayla.select", &[opt("index"), opt("id")], "Show a yayla (by position, 1 = first, or id): only its spaces, agents and machines show."),
+    cmd("yayla.next", &[], "Show the next yayla."),
+    cmd("yayla.prev", &[], "Show the previous yayla."),
+    cmd("yayla.edit", &[opt("id"), opt("label"), opt("short"), opt("color"), opt("local")], "Change a yayla (default: the shown one): label, short (1-3 characters for the rail), color (#rrggbb, null: none), local (whether this computer's spaces show)."),
+    cmd("yayla.remove", &[req("id")], "Remove a yayla; its spaces go to the default yayla (nothing closes)."),
+    cmd("yayla.machine", &[opt("id"), req("machine"), req("shown")], "Show (shown true) or hide a machine's spaces in a yayla (default: the shown one). Machines stay connected either way."),
+    cmd("space.yayla", &[opt("id"), req("yayla")], "Move a space (default: the shown one) to a yayla."),
     cmd("space.prev", &[], "Show the previous space."),
     cmd("tab.select", &[opt("index"), opt("id")], "Show a tab (by position in the space, or id)."),
     cmd("tab.settle", &[opt("id")], "Put a tab away on this screen (default: the shown one): out of the lists, still running. It comes back when shown or when an agent in it needs you."),

@@ -94,6 +94,10 @@ pub struct Book {
     current: String,
     default: String,
     yaylas: Vec<Yayla>,
+    /// Machines this Mac has met. A new one joins the current yayla once;
+    /// one someone took out of every yayla stays out.
+    #[serde(default)]
+    seen: BTreeSet<String>,
 }
 
 impl Book {
@@ -106,6 +110,7 @@ impl Book {
             version: VERSION,
             current: yayla.id.clone(),
             default: yayla.id.clone(),
+            seen: yayla.machines.clone(),
             yaylas: vec![yayla],
         }
     }
@@ -225,10 +230,54 @@ impl Book {
     /// A machine just added to the core shows in the current yayla.
     pub fn adopt_machine(&mut self, machine: &str) {
         let current = self.current.clone();
+        self.seen.insert(machine.to_owned());
         let _ = self.set_machine(&current, machine, true);
     }
 
+    /// The core's machines, as listed now: ones never met before join the
+    /// current yayla. True if the book changed.
+    pub fn observe_machines<'a>(&mut self, listed: impl IntoIterator<Item = &'a str>) -> bool {
+        let fresh: Vec<String> = listed.into_iter().filter(|m| !m.is_empty() && !self.seen.contains(*m)).map(str::to_owned).collect();
+        for machine in &fresh {
+            self.adopt_machine(machine);
+        }
+        !fresh.is_empty()
+    }
+
+    /// Where to go when the shown space isn't in the current yayla: the
+    /// space's own yayla if that one shows its machine (following a click on
+    /// an agent elsewhere), else None (pick a space of the current yayla).
+    pub fn home_of(&self, space: &Space) -> Option<String> {
+        let id = self.yayla_of(space);
+        (id != self.current && self.get(id)?.shows_machine(space.machine.as_deref())).then(|| id.to_owned())
+    }
+
+    pub fn current_id(&self) -> &str {
+        &self.current
+    }
+
+    /// The book for mods and `yayla.list`.
+    pub fn to_json<'a>(&self, spaces: impl IntoIterator<Item = &'a Space>) -> serde_json::Value {
+        let counts = self.counts(spaces);
+        serde_json::Value::Array(
+            self.yaylas
+                .iter()
+                .zip(counts)
+                .enumerate()
+                .map(|(i, (y, n))| {
+                    serde_json::json!({
+                        "id": y.id, "index": i + 1, "label": y.label, "short": y.short, "color": y.color,
+                        "local": y.local, "machines": y.machines, "spaces": n,
+                        "current": y.id == self.current, "default": y.id == self.default,
+                    })
+                })
+                .collect(),
+        )
+    }
+
     /// Forget machines the core no longer lists. True if anything changed.
+    /// (Used by the Herdr import, faz 3.5.)
+    #[allow(dead_code)]
     pub fn prune_machines<'a>(&mut self, known: impl IntoIterator<Item = &'a str>) -> bool {
         let known: BTreeSet<&str> = known.into_iter().collect();
         let mut changed = false;
@@ -341,6 +390,20 @@ fn load_from(path: &Path) -> Result<Option<Book>, String> {
         serde_json::from_slice(&text).map_err(|e| format!("{}: {e}", path.display()))?;
     book.check()?;
     Ok(Some(book))
+}
+
+/// The saved book, or a fresh one. A damaged file is kept as
+/// `yayla.json.broken` rather than overwritten.
+pub fn load_or_new() -> Book {
+    match Book::load() {
+        Ok(Some(book)) => book,
+        Ok(None) => Book::initial([]),
+        Err(e) => {
+            tracing::warn!("{e}; starting a fresh yayla.json, the old one is yayla.json.broken");
+            let _ = std::fs::rename(path(), path().with_extension("json.broken"));
+            Book::initial([])
+        }
+    }
 }
 
 pub fn path() -> PathBuf {
@@ -499,6 +562,34 @@ mod tests {
             book.current().machines,
             ["keep".to_owned(), "new".to_owned()].into()
         );
+    }
+
+    #[test]
+    fn new_machines_join_once_and_hidden_ones_stay_hidden() {
+        let mut book = Book::initial([]);
+        let ana = book.current().id.clone();
+        assert!(book.observe_machines(["", "win1"]));
+        assert!(book.current().machines.contains("win1"));
+        book.set_machine(&ana, "win1", false).unwrap();
+        assert!(!book.observe_machines(["win1"]));
+        assert!(!book.current().machines.contains("win1"));
+    }
+
+    #[test]
+    fn showing_a_space_elsewhere_follows_it_home() {
+        let mut book = Book::initial([]);
+        let ana = book.current().id.clone();
+        let p1 = book.add("Proje 1").unwrap();
+        let mut s = space("s", None);
+        book.tag(&mut s, &p1);
+        assert_eq!(book.home_of(&s).as_deref(), Some(p1.as_str()));
+        book.edit(&p1, |y| y.local = false).unwrap();
+        assert_eq!(book.home_of(&s), None);
+        book.select(&p1);
+        assert_eq!(book.home_of(&space("plain", None)).as_deref(), Some(ana.as_str()));
+        let list = book.to_json([&s]);
+        assert_eq!(list[1]["spaces"], 1);
+        assert_eq!(list[1]["current"], true);
     }
 
     #[test]
