@@ -438,12 +438,11 @@
       ]
     },
     {
-      "id": "yayla-rail",
+      "id": "yayla-edge",
       "type": "block",
       "size": {
-        "px": 44
+        "px": 3
       },
-      "window_drag": true,
       "content": {
         "mod": "yayla"
       }

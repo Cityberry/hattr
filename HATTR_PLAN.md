@@ -60,7 +60,7 @@ ilk denemeydi, oradaki kararlar ve `yayla.rs` mantığı buraya taşınır.
 - Makine filtresi: yaylanın makinelerinin space'leri görünür; bağlantılar kopmaz.
 
 ### Faz 3 — Sağ şerit ✅ (kullanıcı testi 2026-12-02)
-- Layout: root'a sağ blok `{"id":"yayla-rail","size":{"px":44},"content":{"mod":"yayla"}}`.
+- Layout: geçiş üst tab çubuğunda (Files/Changes yanında, `sheet-tabs/yayla.js`); pencere sağ kenarında 3px yayla renginde çizgi (`mods/yayla`, blok `yayla-edge`). İlk 44px şerit kullanıcı isteğiyle kaldırıldı.
 - `defaults/mods/yayla/`: kısa ad + renk, aktif vurgu, `+`, tıkla-geç, `agents()` ile diğer yaylalarda rozet.
 - Kısayollar `keys.macos.json`: `cmd-ctrl-1..9`, `cmd-ctrl-[`/`]`.
 - Her yaylaya paletten otomatik, tekrarsız renk (`yayla::PALETTE`); şeritte renkli kare + aktif yayla renginde kenar çizgisi (kullanıcı isteği).
