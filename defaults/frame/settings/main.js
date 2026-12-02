@@ -2,7 +2,7 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, InputState, Input, Popup } from "gpui-base";
-import { hc, exec, run, theme, themes, fonts, updates, telemetry, settings, layout, layoutOptions, unavailableLayoutOptions, layouts, shared, appHome, readTextFile, writeTextFile, playSound, props, closeOverlay, notify, window } from "herdr";
+import { hc, exec, run, theme, themes, fonts, updates, telemetry, settings, layout, layoutOptions, unavailableLayoutOptions, layouts, shared, appHome, readTextFile, writeTextFile, playSound, props, closeOverlay, notify, window, yaylas } from "herdr";
 
 const I = (name) => `frame/settings/${name}.svg`;
 
@@ -44,6 +44,11 @@ export default class Settings extends View {
     });
     this.person = {};
     this.raw = null;
+    // HATTR: "all" edits settings.json; a yayla id edits that yayla's own
+    // settings (yaylas/<id>.json), which win over settings.json key by key.
+    this.scope = "all";
+    this.base = {};
+    this.own = {};
     this.previews = Object.create(null);
     this.previewsOf = "";
     this.layoutTitles = Object.create(null);
@@ -82,7 +87,49 @@ export default class Settings extends View {
   }
 
   file() {
-    return `${appHome()}/settings.json`;
+    return this.scope === "all" ? `${appHome()}/settings.json` : `${appHome()}/yaylas/${this.scope}.json`;
+  }
+
+  // The yayla shown in this window, when there are several.
+  scopeYayla() {
+    const list = yaylas();
+    return list.length > 1 ? list.find((y) => y.current) ?? null : null;
+  }
+
+  setScope(scope, cx) {
+    this.scope = scope;
+    this.picking = null;
+    cx.spawn(async (cx) => { await this.load(); cx.notify(); });
+    cx.notify();
+  }
+
+  // Above Look, Keyboard and Alerts: whose settings these are.
+  scopeBar(t, cx) {
+    const y = this.scopeYayla();
+    if (!y) return null;
+    if (this.scope !== "all" && this.scope !== y.id) this.scope = "all";
+    const pill = (id, label, color, on) => h_flex().id(`st-scope-${id}`).h(26).px(10).gap(6).items_center().rounded(7)
+      .cursor_pointer().text_size(12.5)
+      .when(on, (el) => el.bg(t.raised).border_1().border_color(color ?? t.border).text_color(t.foreground))
+      .when(!on, (el) => el.text_color(t.muted).hover((s) => s.text_color(t.foreground)))
+      .on_click((_e, cx) => this.setScope(id, cx))
+      .when(Boolean(color), (el) => el.child(div().size(8).rounded_full().bg(color)))
+      .child(label);
+    const own = Object.keys(this.own ?? {}).length;
+    return v_flex().gap(6).pb(16).mb(16).border_b(1).border_color(t.border)
+      .child(h_flex().gap(4).items_center()
+        .child(div().text_size(12).text_color(t.dim).mr(6).child("Settings for"))
+        .child(pill("all", "All yaylas", null, this.scope === "all"))
+        .child(pill(y.id, y.name, y.color, this.scope === y.id)))
+      .child(div().text_size(11.5).text_color(t.dim).child(this.scope === "all"
+        ? "Every yayla uses these, except what a yayla sets for itself."
+        : own
+          ? `${own} setting${own === 1 ? "" : "s"} only for ${y.name}; the rest come from All yaylas.`
+          : `Change anything here and it applies only in ${y.name}.`))
+      .when(this.scope !== "all" && own > 0, (el) => el.child(h_flex().child(
+        this.button(t, "st-scope-reset", `Use All yaylas' settings in ${y.name}`, () => this.change((p) => {
+          for (const k of Object.keys(this.own)) p[k] = this.base[k];
+        }, cx)))));
   }
 
   // Each layout file may name itself and a picture of itself.
@@ -109,15 +156,29 @@ export default class Settings extends View {
   // `broken`: settings.json doesn't parse (mid-edit), or isn't an object, so
   // nothing may be written over it.
   async load() {
-    this.raw = await readTextFile(this.file());
-    try {
-      const person = this.raw ? JSON.parse(this.raw) : {};
-      this.broken = !person || typeof person !== "object" || Array.isArray(person);
-      this.person = this.broken ? {} : person;
-    } catch {
-      this.person = {};
-      this.broken = true;
+    const parse = (raw) => {
+      try {
+        const v = raw ? JSON.parse(raw) : {};
+        return !v || typeof v !== "object" || Array.isArray(v) ? null : v;
+      } catch {
+        return null;
+      }
+    };
+    if (this.scope !== "all") {
+      const base = parse(await readTextFile(`${appHome()}/settings.json`));
+      this.raw = await readTextFile(this.file());
+      const own = parse(this.raw);
+      this.broken = !base || !own;
+      this.base = base ?? {};
+      this.own = own ?? {};
+      this.person = this.broken ? {} : { ...this.base, ...this.own };
+      return;
     }
+    this.raw = await readTextFile(this.file());
+    const person = parse(this.raw);
+    this.broken = !person;
+    this.person = person ?? {};
+    this.own = {};
   }
 
   // Changes settings.json the way an agent would: read, change, write back
@@ -144,9 +205,13 @@ export default class Settings extends View {
       } catch (e) {
         return { title: "Cannot read settings.json", body: String(e?.message ?? e) };
       }
+      // A yayla keeps only what differs from All yaylas.
+      const out = this.scope === "all" ? next : Object.fromEntries(Object.keys(next)
+        .filter((k) => JSON.stringify(next[k]) !== JSON.stringify(this.base[k])).map((k) => [k, next[k]]));
       try {
-        await writeTextFile(this.file(), JSON.stringify(next, null, 2) + "\n", this.raw);
+        await writeTextFile(this.file(), JSON.stringify(out, null, 2) + "\n", this.raw);
         this.person = next;
+        if (this.scope !== "all") this.own = out;
         return null;
       } catch (e) {
         error = e;
@@ -1199,6 +1264,9 @@ export default class Settings extends View {
                 div()
                   .px(compact ? 14 : 28)
                   .py(compact ? 16 : 22)
+                  .when(["look", "keyboard", "alerts"].includes(this.section), (el) => el.child(this.scopeBar(t, cx) ?? div()))
+                  .when(this.section === "machines" && yaylas().length > 1, (el) => el.child(div().pb(12).text_size(11.5).text_color(t.dim)
+                    .child("Machines are shared by every yayla. Which ones a yayla shows: click its name in the tab bar.")))
                   .child(
                     this.section === "look"
                       ? this.look(t, cx)

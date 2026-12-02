@@ -24,6 +24,8 @@ pub const MAX_YAYLAS: usize = 10;
 pub const MAX_LABEL_CHARS: usize = 10;
 const MAX_SHORT_CHARS: usize = 3;
 const DEFAULT_LABEL: &str = "Ana";
+/// What is left after removing the last yayla.
+const LAST_LABEL: &str = "YAYLA";
 /// Strong colors that read under white letters in light and dark themes. A new
 /// yayla takes the first one no other yayla uses, so switching changes color.
 pub const PALETTE: &[&str] = &[
@@ -220,10 +222,17 @@ impl Book {
     }
 
     pub fn remove(&mut self, id: &str) -> Result<(), String> {
-        if self.yaylas.len() == 1 {
-            return Err("the last yayla stays".into());
-        }
         let i = self.index(id).ok_or_else(|| format!("no yayla {id}"))?;
+        // Never none: removing the last one leaves a fresh "YAYLA" that shows
+        // this Mac and every machine, like the first run.
+        if self.yaylas.len() == 1 {
+            let mut fresh = Yayla::new(LAST_LABEL);
+            fresh.color = Some(PALETTE[0].to_owned());
+            fresh.machines = self.seen.clone();
+            (self.current, self.default) = (fresh.id.clone(), fresh.id.clone());
+            self.yaylas = vec![fresh];
+            return Ok(());
+        }
         self.yaylas.remove(i);
         if self.default == id {
             self.default = self.yaylas[0].id.clone();
@@ -453,6 +462,8 @@ fn load_from(path: &Path) -> Result<Option<Book>, String> {
 /// The saved book, or a fresh one. A damaged file is kept as
 /// `yayla.json.broken` rather than overwritten.
 pub fn load_or_new() -> Book {
+    // Each yayla's own settings live in yaylas/<id>.json (settings.rs).
+    let _ = std::fs::create_dir_all(crate::mods::app_dir().join("yaylas"));
     match Book::load() {
         Ok(Some(mut book)) => {
             if book.fill_colors() {
@@ -740,5 +751,16 @@ mod tests {
         .unwrap();
         assert!(load_from(&file).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn removing_the_last_yayla_leaves_a_fresh_one() {
+        let mut book = Book::initial(["abox"]);
+        let only = book.current().id.clone();
+        book.remove(&only).unwrap();
+        assert_eq!(book.yaylas().len(), 1);
+        assert_eq!(book.current().label, "YAYLA");
+        assert!(book.is_default(&book.current().id.clone()) && book.current().id != only);
+        assert!(book.current().local && book.current().machines.contains("abox"));
     }
 }

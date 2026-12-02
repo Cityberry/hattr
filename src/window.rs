@@ -437,6 +437,8 @@ struct Drag {
 #[derive(Default)]
 struct Watched {
     settings: Option<SystemTime>,
+    /// HATTR: the yayla whose own settings are applied, and that file's time.
+    yayla_settings: Option<(String, Option<SystemTime>)>,
     keys: Option<SystemTime>,
     programs: Option<SystemTime>,
 }
@@ -1022,17 +1024,20 @@ impl AppWindow {
     /// Changes settings.json from inside the app (the zoom keys). If the file
     /// is broken mid-edit, the change applies for now without touching it.
     fn write_person(&mut self, change: impl FnOnce(&mut settings::Person), window: &mut Window, cx: &mut Context<Self>) {
-        let broken = settings::load_person().is_err();
-        change(&mut self.person);
-        if !broken {
-            match settings::write_person(&self.person) {
-                Ok(()) => {
-                    self.watched.settings = None;
-                    self.reload_config(window, cx);
-                    return;
+        // HATTR: change settings.json itself, not the yayla's settings over it.
+        match settings::load_person() {
+            Ok(mut global) => {
+                change(&mut global);
+                match settings::write_person(&global) {
+                    Ok(()) => {
+                        self.watched.settings = None;
+                        self.reload_config(window, cx);
+                        return;
+                    }
+                    Err(e) => tracing::warn!("cannot write settings.json: {e}"),
                 }
-                Err(e) => tracing::warn!("cannot write settings.json: {e}"),
             }
+            Err(_) => change(&mut self.person),
         }
         self.apply_look(window, cx);
     }
@@ -1102,9 +1107,11 @@ impl AppWindow {
 
     fn read_config(&mut self, cx: &mut Context<Self>) -> (bool, bool) {
         let s_time = mtime(&settings::path());
-        let settings_changed = s_time.is_none() || s_time != self.watched.settings;
+        let own = (self.yayla.current_id().to_owned(), mtime(&settings::yayla_path(self.yayla.current_id())));
+        let settings_changed = s_time.is_none() || s_time != self.watched.settings || self.watched.yayla_settings.as_ref() != Some(&own);
         if settings_changed {
-            let loaded = settings::load_person();
+            self.watched.yayla_settings = Some(own);
+            let loaded = settings::load_person_in(Some(self.yayla.current_id()));
             crate::telemetry::set_setting(settings::telemetry_setting(&loaded));
             match loaded {
                 Ok(p) => {
@@ -3598,12 +3605,14 @@ impl AppWindow {
                 if self.yayla.select(&id) {
                     self.pick_yayla_space();
                     self.save_yayla();
+                    self.reload_config(window, cx);
                 }
             }
             "yayla.next" | "yayla.prev" => {
                 if self.yayla.step(if name == "yayla.next" { 1 } else { -1 }) {
                     self.pick_yayla_space();
                     self.save_yayla();
+                    self.reload_config(window, cx);
                 }
             }
             "yayla.edit" => {
@@ -3629,6 +3638,8 @@ impl AppWindow {
                 self.yayla_last.remove(&id);
                 self.pick_yayla_space_if_hidden();
                 self.save_yayla();
+                let _ = std::fs::remove_file(settings::yayla_path(&id));
+                self.reload_config(window, cx);
             }
             "yayla.machine" => {
                 let id = Self::owned(a, "id").unwrap_or_else(|| self.yayla.current_id().to_owned());
@@ -4809,7 +4820,7 @@ impl AppWindow {
             invalidate_asset(&path, window, cx);
         }
         let top = |p: &std::path::PathBuf| p.components().next().and_then(|c| c.as_os_str().to_str().map(str::to_owned)).unwrap_or_default();
-        if changed.iter().any(|p| matches!(top(p).as_str(), "settings.json" | "keys.json" | "programs.json" | "themes")) {
+        if changed.iter().any(|p| matches!(top(p).as_str(), "settings.json" | "keys.json" | "programs.json" | "themes" | "yaylas")) {
             self.reload_config(window, cx);
         }
         // The theme showing may be the file that changed.

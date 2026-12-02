@@ -7,7 +7,7 @@
 // The switcher itself is in the tab row (mods/sheet-tabs/yayla.js).
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
-import { closeOverlay, props, run, theme, yaylas } from "herdr";
+import { closeOverlay, hc, props, run, theme, yaylas } from "herdr";
 import { Importer } from "./import.js";
 
 const MAX_NAME = 10;
@@ -60,6 +60,29 @@ export default class Yayla extends View {
     cx.timer.after(600, () => this.input.focus());
     this.handle = cx.focus_handle();
     this.list = list;
+    // Which machines this yayla shows (machines themselves are shared).
+    this.local = editing?.local ?? true;
+    this.picked = new Set(editing?.machines ?? []);
+    this.machines = null;
+    cx.spawn(async (cx) => {
+      try {
+        const r = await hc(["machine", "ls", "--json"]);
+        const d = JSON.parse(r.stdout);
+        this.machines = (Array.isArray(d) ? d : d.machines ?? []).filter(m => !m.temporary).map(m => m.name);
+      } catch { this.machines = []; }
+      cx.notify();
+    });
+  }
+
+  // After yayla.new the new yayla is the shown one, so no id means it.
+  saveMachines(id) {
+    const before = this.list.find(y => y.id === id);
+    const at = id ? { id } : {};
+    if ((before?.local ?? true) !== this.local) run("yayla.edit", { ...at, local: this.local });
+    for (const m of this.machines ?? []) {
+      const was = before?.machines.includes(m) ?? false;
+      if (was !== this.picked.has(m)) run("yayla.machine", { ...at, machine: m, shown: this.picked.has(m) });
+    }
   }
 
   save() {
@@ -70,6 +93,13 @@ export default class Yayla extends View {
     closeOverlay(p.overlay);
     if (this.id) run("yayla.edit", { id: this.id, name, color: this.color, icon: this.icon ?? null });
     else run("yayla.new", { name, color: this.color, icon: this.icon });
+    this.saveMachines(this.id);
+  }
+
+  // Asks first: the button turns into a question with Keep / Remove.
+  askRemove(cx) {
+    this.confirming = true;
+    cx.notify();
   }
 
   remove() {
@@ -122,17 +152,44 @@ export default class Yayla extends View {
       .when(Boolean(this.error), el => el.child(div().pt(6).text_size(11.5).text_color(t.blocked).child(this.error)))
       .child(label("Color"))
       .child(h_flex().gap(4).flex_wrap().children(PALETTE.map(swatch)))
+      .child(label("Machines it shows"))
+      .child(h_flex().gap(6).flex_wrap().children([[null, "This Mac", "monitor"], ...(this.machines ?? []).map(m => [m, m, "server"])].map(([m, text, icon]) => {
+        const on = m === null ? this.local : this.picked.has(m);
+        return h_flex().id(`ym-${m ?? "local"}`).h(28).px(10).gap(6).items_center().rounded(7).cursor_pointer()
+          .border_1().border_color(on ? this.color : t.input).bg(on ? `${this.color}26` : t.background)
+          .text_size(12.5).text_color(on ? t.foreground : t.muted)
+          .on_click((_e, cx) => {
+            if (m === null) this.local = !this.local;
+            else if (this.picked.has(m)) this.picked.delete(m);
+            else this.picked.add(m);
+            cx.notify();
+          })
+          .child(svg(`mods/workspace-chrome/${icon}.svg`).size(13).text_color(on ? this.color : t.dim))
+          .child(text);
+      })))
       .child(label("Icon"))
       .child(h_flex().gap(2).flex_wrap().children(ICONS.map(iconCell)))
       .child(h_flex().pt(10).gap(8).items_center()
         .child(div().text_size(11.5).text_color(t.dim).child("or an emoji"))
         .child(Input.new(this.emoji).w(56).h(30).px(8).rounded(7).border_1().border_color(t.input)
           .bg(t.background).text_size(14)))
-      .child(h_flex().pt(20).gap(8).items_center()
-        .when(Boolean(this.id) && this.list.length > 1, el => el.child(button("yd-remove", "Remove", "danger", () => this.remove())))
+      .when(!this.confirming, el => el.child(h_flex().pt(20).gap(8).items_center()
+        .when(Boolean(this.id), el => el.child(button("yd-remove", "Remove", "danger", (_e, cx) => this.askRemove(cx))))
         .child(div().flex_1())
         .child(button("yd-cancel", "Cancel", null, () => closeOverlay(p.overlay)))
-        .child(button("yd-save", this.id ? "Save" : "Create", "primary", () => this.save())));
+        .child(button("yd-save", this.id ? "Save" : "Create", "primary", () => this.save()))))
+      .when(Boolean(this.confirming), el => {
+        const main = this.list.find(y => y.default && y.id !== this.id) ?? this.list.find(y => y.id !== this.id);
+        const what = main
+          ? `Its spaces move to ${main.name}. Nothing is closed.`
+          : "It's the last one: a new yayla called YAYLA takes its place with every space.";
+        return el.child(v_flex().mt(20).p(12).gap(10).rounded(9).border_1().border_color(t.blocked).bg(`${t.blocked}14`)
+          .child(div().text_size(12.5).font_medium().child(`Remove ${this.name.trim() || "this yayla"}?`))
+          .child(div().text_size(12).text_color(t.muted).child(what))
+          .child(h_flex().gap(8).items_center().child(div().flex_1())
+            .child(button("yd-keep", "Keep", null, (_e, cx) => { this.confirming = false; cx.notify(); }))
+            .child(button("yd-remove-sure", "Remove", "danger", () => this.remove()))));
+      });
   }
 
   render() {
