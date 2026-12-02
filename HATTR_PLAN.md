@@ -54,15 +54,17 @@ ilk denemeydi, oradaki kararlar ve `yayla.rs` mantığı buraya taşınır.
   (`id, label, short, color, machines`), aktif yayla ekran başı (`view.json` yanında).
 - Space üyeliği: space'in `rest.yayla` alanı (core dokümanında, tüm ekranlarda tutarlı).
 
-### Faz 2 — Filtreleme (~1-2 oturum)
+### Faz 2 — Filtreleme ✅ (kullanıcı testi 2026-12-02)
 - `spaces()` yayınında, `space.select/next/prev` indekslemesinde ve aktif-space fallback'inde aktif yaylaya filtre.
 - `space.new` aktif yaylayı etiketler. Komutlar: `yayla.select:N`, `yayla.next`, `yayla.prev`, `space.move-to-yayla`.
 - Makine filtresi: yaylanın makinelerinin space'leri görünür; bağlantılar kopmaz.
 
-### Faz 3 — Sağ şerit (~1 oturum)
+### Faz 3 — Sağ şerit ✅ kod (kullanıcı testi bekliyor)
 - Layout: root'a sağ blok `{"id":"yayla-rail","size":{"px":44},"content":{"mod":"yayla"}}`.
 - `defaults/mods/yayla/`: kısa ad + renk, aktif vurgu, `+`, tıkla-geç, `agents()` ile diğer yaylalarda rozet.
-- Kısayollar `keys.macos.json` (`ctrl-1..9` space'lerde dolu; yayla için ör. `cmd-ctrl-1..9`).
+- Kısayollar `keys.macos.json`: `cmd-ctrl-1..9`, `cmd-ctrl-[`/`]`.
+- Her yaylaya paletten otomatik, tekrarsız renk (`yayla::PALETTE`); şeritte renkli kare + aktif yayla renginde kenar çizgisi (kullanıcı isteği).
+- Mod API: `yaylas()` (`YaylaInfo`: name, short, color, spaces, blocked, done, current...). `+` isim sorar (prompt mod).
 
 ### Faz 3.5 — Herdr'dan taşıma + onboarding (~1 oturum, Yayla bitince)
 **Tek seferlik taşıma (kullanıcının Mac'i)** ve aynı mantıkla kalıcı "Herdr'dan içe aktar" özelliği:

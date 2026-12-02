@@ -159,6 +159,32 @@ export function machines(): { name: string | null; layout: "loading" | "ready" |
 /** Spaces in order. Mods re-render when they change. */
 export function spaces(): SpaceInfo[];
 
+/** HATTR: a yayla groups spaces and machines; a screen shows one at a time. */
+export interface YaylaInfo {
+  id: string;
+  /** 1 = first, as `yayla.select:N` counts. */
+  index: number;
+  name: string;
+  /** 1 to 3 characters for the rail. */
+  short: string;
+  /** `#rrggbb`. */
+  color: string | null;
+  /** Whether this computer's spaces show. */
+  local: boolean;
+  /** Machines (`hc machine ls` names) whose spaces show. */
+  machines: string[];
+  /** How many spaces it holds. */
+  spaces: number;
+  /** Agents in it that need the person, and that finished unseen. */
+  blocked: number;
+  done: number;
+  current: boolean;
+  default: boolean;
+}
+
+/** Yaylas in rail order. Mods re-render when they change. */
+export function yaylas(): YaylaInfo[];
+
 /** How a terminal shows, from the app's program table (programs.json): the agent's own
  *  report, else the program it runs. Draw `icon` with `svg(icon)` in a color when `tint`
  *  (a one-color glyph), else `image(icon)`. `tile` / `color`: a colored tile with the glyph

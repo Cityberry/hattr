@@ -24,6 +24,11 @@ pub const MAX_YAYLAS: usize = 32;
 const MAX_LABEL_CHARS: usize = 48;
 const MAX_SHORT_CHARS: usize = 3;
 const DEFAULT_LABEL: &str = "Ana";
+/// Strong colors that read under white letters in light and dark themes. A new
+/// yayla takes the first one no other yayla uses, so switching changes color.
+pub const PALETTE: &[&str] = &[
+    "#3f74d9", "#c8653a", "#2f8f55", "#7461e0", "#c24f84", "#1b8a7e", "#b8902a", "#d9493f", "#4f8fa8", "#8a6d5a",
+];
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Yayla {
@@ -105,6 +110,7 @@ impl Book {
     /// so the app looks exactly like Herdr until someone adds a second.
     pub fn initial<'a>(machines: impl IntoIterator<Item = &'a str>) -> Book {
         let mut yayla = Yayla::new(DEFAULT_LABEL);
+        yayla.color = Some(PALETTE[0].to_owned());
         yayla.machines = machines.into_iter().map(str::to_owned).collect();
         Book {
             version: VERSION,
@@ -178,7 +184,8 @@ impl Book {
         if self.yaylas.len() >= MAX_YAYLAS {
             return Err(format!("at most {MAX_YAYLAS} yaylas"));
         }
-        let yayla = Yayla::new(label);
+        let mut yayla = Yayla::new(label);
+        yayla.color = Some(self.free_color());
         yayla.check()?;
         let id = yayla.id.clone();
         self.yaylas.push(yayla);
@@ -187,6 +194,24 @@ impl Book {
 
     /// Spaces of a removed yayla fall back to the default one (their stale
     /// `rest.yayla` reads as unknown).
+    /// The first palette color no yayla uses (cycling when all are taken).
+    fn free_color(&self) -> String {
+        let used: BTreeSet<&str> = self.yaylas.iter().filter_map(|y| y.color.as_deref()).collect();
+        PALETTE.iter().find(|c| !used.contains(*c)).unwrap_or(&PALETTE[self.yaylas.len() % PALETTE.len()]).to_string()
+    }
+
+    /// Gives every yayla without a color one (books from before colors).
+    pub fn fill_colors(&mut self) -> bool {
+        let mut changed = false;
+        for i in 0..self.yaylas.len() {
+            if self.yaylas[i].color.is_none() {
+                self.yaylas[i].color = Some(self.free_color());
+                changed = true;
+            }
+        }
+        changed
+    }
+
     pub fn remove(&mut self, id: &str) -> Result<(), String> {
         if self.yaylas.len() == 1 {
             return Err("the last yayla stays".into());
@@ -266,7 +291,7 @@ impl Book {
                 .enumerate()
                 .map(|(i, (y, n))| {
                     serde_json::json!({
-                        "id": y.id, "index": i + 1, "label": y.label, "short": y.short, "color": y.color,
+                        "id": y.id, "index": i + 1, "name": y.label, "short": y.short, "color": y.color,
                         "local": y.local, "machines": y.machines, "spaces": n,
                         "current": y.id == self.current, "default": y.id == self.default,
                     })
@@ -396,7 +421,12 @@ fn load_from(path: &Path) -> Result<Option<Book>, String> {
 /// `yayla.json.broken` rather than overwritten.
 pub fn load_or_new() -> Book {
     match Book::load() {
-        Ok(Some(book)) => book,
+        Ok(Some(mut book)) => {
+            if book.fill_colors() {
+                let _ = book.save();
+            }
+            book
+        }
         Ok(None) => Book::initial([]),
         Err(e) => {
             tracing::warn!("{e}; starting a fresh yayla.json, the old one is yayla.json.broken");
@@ -589,7 +619,23 @@ mod tests {
         assert_eq!(book.home_of(&space("plain", None)).as_deref(), Some(ana.as_str()));
         let list = book.to_json([&s]);
         assert_eq!(list[1]["spaces"], 1);
+        assert_eq!(list[1]["name"], "Proje 1");
         assert_eq!(list[1]["current"], true);
+    }
+
+    #[test]
+    fn every_yayla_gets_its_own_color() {
+        let mut book = Book::initial([]);
+        let ids: Vec<String> = (0..3).map(|i| book.add(&format!("Y{i}")).unwrap()).collect();
+        let colors: BTreeSet<String> = book.yaylas().iter().map(|y| y.color.clone().unwrap()).collect();
+        assert_eq!(colors.len(), 4);
+        book.edit(&ids[0], |y| y.color = None).unwrap();
+        assert!(book.fill_colors());
+        assert!(book.yaylas().iter().all(|y| y.color.is_some()));
+        for _ in 0..PALETTE.len() {
+            book.add("more").unwrap();
+        }
+        assert!(book.yaylas().iter().all(|y| parse_color(y.color.as_deref().unwrap()).is_ok()));
     }
 
     #[test]
