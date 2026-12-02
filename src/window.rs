@@ -2208,7 +2208,31 @@ impl AppWindow {
         let machines = self.documents.iter().map(|(name, slot)| json!({
             "name": (!name.is_empty()).then_some(name), "layout": slot.layout(),
         })).collect();
-        let mut changed = mods::publish_machines(Value::Array(machines));
+        // HATTR: the rail's list, with each yayla's agents that need the person
+        // (blocked) or finished unseen (done), so other yaylas show badges.
+        let mut alerts: HashMap<&str, (usize, usize)> = HashMap::new();
+        for p in &m.spaces {
+            let entry = alerts.entry(self.yayla.yayla_of(p)).or_default();
+            for c in &p.tabs {
+                for a in model::addresses(&c.root) {
+                    match m.status(&a).as_deref() {
+                        Some("blocked") => entry.0 += 1,
+                        Some("done") => entry.1 += 1,
+                        _ => {}
+                    }
+                }
+            }
+        }
+        let mut yaylas = self.yayla.to_json(&m.spaces);
+        if let Some(list) = yaylas.as_array_mut() {
+            for y in list {
+                let (blocked, done) = y["id"].as_str().and_then(|id| alerts.get(id)).copied().unwrap_or_default();
+                y["blocked"] = json!(blocked);
+                y["done"] = json!(done);
+            }
+        }
+        let mut changed = mods::publish_yaylas(yaylas);
+        changed |= mods::publish_machines(Value::Array(machines));
         changed |= mods::publish_spaces(Value::Array(spaces));
         changed |= mods::publish_agents(Value::Array(agents));
         changed |= mods::publish_panes(Value::Array(panes));
@@ -3379,6 +3403,17 @@ impl AppWindow {
         {
             return json!({ "error": "a terminal layout block is focused, not a pane; focus a pane or pass an explicit pane id" });
         }
+        // HATTR: the rail's + asks for the new yayla's name.
+        if person && name == "yayla.new" && args.get("name").is_none_or(Value::is_null) {
+            if self.overlays.iter().any(|o| o.id == "rename") {
+                self.close_overlay("rename", window, cx);
+            } else {
+                let spec = json!({ "mod": "prompt", "kind": "dialog", "width": 380,
+                    "props": { "title": "new yayla", "value": "", "hint": "e.g. Project 1, Personal, Local", "command": { "name": "yayla.new", "args": {} } } });
+                self.open_overlay("rename".into(), spec, window, cx);
+            }
+            return json!({ "asked": "name" });
+        }
         if person && name.ends_with(".rename") && args.get("name").is_none_or(Value::is_null) {
             self.ask_name(name, args, window, cx);
             return json!({ "asked": "name" });
@@ -3512,7 +3547,7 @@ impl AppWindow {
                 self.answer(Ok(list));
             }
             "yayla.new" => {
-                let Some(label) = Self::arg(a, "label") else { return self.fail("yayla.new needs label") };
+                let Some(label) = Self::arg(a, "name") else { return self.fail("yayla.new needs name") };
                 let id = match self.yayla.add(label) { Ok(id) => id, Err(e) => return self.fail(e) };
                 if Self::focus(a).unwrap_or(true) {
                     self.yayla.select(&id);
@@ -3541,7 +3576,7 @@ impl AppWindow {
             "yayla.edit" => {
                 let id = Self::owned(a, "id").unwrap_or_else(|| self.yayla.current_id().to_owned());
                 let text = |k: &str| a.get(k).and_then(Value::as_str).map(str::to_owned);
-                let (label, short, local) = (text("label"), text("short"), a.get("local").and_then(Value::as_bool));
+                let (label, short, local) = (text("name"), text("short"), a.get("local").and_then(Value::as_bool));
                 let color = match a.get("color") { None => None, Some(Value::Null) => Some(None), Some(v) => Some(v.as_str().map(str::to_owned)) };
                 let r = self.yayla.edit(&id, |y| {
                     if let Some(l) = label { y.label = l; }

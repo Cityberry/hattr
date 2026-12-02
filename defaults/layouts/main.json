@@ -436,6 +436,17 @@
           "children": []
         }
       ]
+    },
+    {
+      "id": "yayla-rail",
+      "type": "block",
+      "size": {
+        "px": 44
+      },
+      "window_drag": true,
+      "content": {
+        "mod": "yayla"
+      }
     }
   ]
 }

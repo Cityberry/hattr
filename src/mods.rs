@@ -631,6 +631,8 @@ pub struct Snapshot {
     pub layout_options: Value,
     unavailable_layout_options: Value,
     pub spaces: Value,
+    /// HATTR: the yaylas, in rail order.
+    pub yaylas: Value,
     pub machines: Value,
     pub agents: Value,
     /// Every pane: { pane, terminal, tab, title, cwd, branch, status, app, focused, zoomed }.
@@ -647,7 +649,7 @@ pub struct Snapshot {
 impl Default for Snapshot {
     /// Lists start empty, never null, so mods can map over them right away.
     fn default() -> Self {
-        Snapshot { layout: Value::Null, layout_options: json!({}), unavailable_layout_options: json!({}), spaces: json!([]), machines: json!([]), agents: json!([]), panes: json!([]), program_backgrounds: HashMap::new(), terminals: json!([]), focused: Value::Null, floats: json!({}), window: Value::Null }
+        Snapshot { layout: Value::Null, layout_options: json!({}), unavailable_layout_options: json!({}), spaces: json!([]), yaylas: json!([]), machines: json!([]), agents: json!([]), panes: json!([]), program_backgrounds: HashMap::new(), terminals: json!([]), focused: Value::Null, floats: json!({}), window: Value::Null }
     }
 }
 
@@ -686,6 +688,9 @@ pub fn publish_unavailable_layout_options(v: Value) -> bool {
 }
 pub fn publish_machines(v: Value) -> bool {
     publish("machines", |s| (std::mem::replace(&mut s.machines, v.clone()), v))
+}
+pub fn publish_yaylas(v: Value) -> bool {
+    publish("yaylas", |s| (std::mem::replace(&mut s.yaylas, v.clone()), v))
 }
 pub fn publish_spaces(v: Value) -> bool {
     publish("spaces", |s| (std::mem::replace(&mut s.spaces, v.clone()), v))
@@ -1426,6 +1431,7 @@ fn module(inst: Instance, copy: u64) -> HostModule {
             Ok(HostValue::Null)
         })
         .function("spaces", reader(reads.clone(), "spaces", |s| &s.spaces))
+        .function("yaylas", reader(reads.clone(), "yaylas", |s| &s.yaylas))
         .function("machines", reader(reads.clone(), "machines", |s| &s.machines))
         .function("agents", reader(reads.clone(), "agents", |s| &s.agents))
         .function("panes", reader(reads.clone(), "panes", |s| &s.panes))
