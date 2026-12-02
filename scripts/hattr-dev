@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# HATTR: run the debug build fully isolated from the installed Herdr.app and
+# its core: own app home, own core session and state, own app id.
+#   scripts/hattr-dev            build and open the window
+#   scripts/hattr-dev status     ask the running dev window for its status
+#   scripts/hattr-dev hc <args>  hc against the dev core
+#   scripts/hattr-dev down       quit the dev window, stop the dev core, delete its state
+set -euo pipefail
+here=$(cd "$(dirname "$0")/.." && pwd)
+root=/var/tmp/hattr-dev
+bin=$here/target/debug/herdr-app
+export HC_SESSION=hattr-dev HERDR_APP_HOME=$root/home HERDR_APP_ID=hattr-dev XDG_STATE_HOME=$root/state
+export ZIG=${ZIG:-$HOME/.local/zig/zig-aarch64-macos-0.16.0/zig}
+export PATH=$(dirname "$ZIG"):$PATH
+case ${1:-up} in
+  up)
+    (cd "$here" && cargo +1.95.0 build)
+    mkdir -p "$HERDR_APP_HOME"
+    nohup "$bin" >"$root/app.log" 2>&1 </dev/null &
+    echo $! >"$root/pid"
+    echo "HATTR dev up (pid $(cat "$root/pid"), log $root/app.log)"
+    ;;
+  status) exec "$bin" status ;;
+  hc) shift; exec hc "$@" ;;
+  down)
+    [[ -f $root/pid ]] && kill "$(cat "$root/pid")" 2>/dev/null || true
+    hc server stop >/dev/null 2>&1 || true
+    rm -rf "$root"
+    echo "HATTR dev is gone"
+    ;;
+  *) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

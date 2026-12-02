@@ -42,12 +42,12 @@ ilk denemeydi, oradaki kararlar ve `yayla.rs` mantığı buraya taşınır.
 
 ## 4. Fazlar
 
-### Faz 0 — Fork hijyeni (~1 oturum)
-1. `just hattr-dev`: izole app home + `HC_SESSION=hattr-dev` + ayrı app id ile çalıştır.
-2. `just hattr-install`: `~/Applications/HATTR.app` olarak ayrı kur (Herdr.app'e dokunmadan), ayrı bundle id.
-3. App/core auto-update ve "core'u kur/güncelle" akışını incele; HATTR'ın Herdr'ın core'unu bozmadığından emin ol.
+### Faz 0 — Fork hijyeni (~1 oturum) ✅ (HATTR.app kurulumu henüz çalıştırılmadı)
+1. ✅ `just hattr-dev` (`scripts/hattr-dev`): `/var/tmp/hattr-dev` altında izole home/core/state, app id `hattr-dev`. Doğrulandı: gerçek core ve SSH bağlantıları etkilenmiyor.
+2. ✅ `just hattr-install` (`scripts/install-hattr-macos`): `~/Applications/HATTR.app`, bundle `dev.hattr.app`, core session `hattr`, home `~/.config/hattr-app`, CLI `~/.local/bin/hattr-app`. Not: makineler Herdr'dan ayrı, HATTR'a yeniden eklenir.
+3. ✅ Kaynaktan build güncelleme yapmaz (`src/update.rs`, `HERDR_APP_RELEASE` yok). CLI link sadece `Herdr.app` yolunda çalışır. HATTR, kurulu upstream `herdr-core` binary'sini ayrı session ile kullanır.
 4. Görünen branding: uygulama adı, pencere başlığı, ikon (sonra).
-5. `just upstream-sync`, README fork notu.
+5. ✅ `just upstream-sync` (upstream/master). README notu: sonra.
 
 ### Faz 1 — Yayla modeli (~1 oturum)
 - `src/yayla.rs`: TUI'deki `yayla.rs` mantığının portu. Yayla listesi app home'da `yayla.json`
@@ -86,6 +86,7 @@ ilk denemeydi, oradaki kararlar ve `yayla.rs` mantığı buraya taşınır.
 - Ara çözüm bugün: telefonda WireGuard app + AllowedIPs sadece sunucu subnet'leri (split tunnel) + SSH app.
 
 ## 5. Açık sorular
-1. Bir space aynı anda iki yaylada olabilsin mi? (İlk sürüm: hayır, tek etiket.)
-2. Yayla listesi Mac'ler arası senkron olsun mu?
-3. Yayla kısayolu: `cmd-ctrl-1..9` uygun mu?
+Kararlar (2026-12-02):
+1. Space tek yaylada olur (tek etiket).
+2. Yayla listesi Mac'e özel. **Sonraki gündem: Termius tarzı senkron** (makineler, yaylalar, tüneller cihazlar arası).
+3. Yayla kısayolu `cmd-ctrl-1..9` (+ `cmd-ctrl-[` / `]` önceki/sonraki).
