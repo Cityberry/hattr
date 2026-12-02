@@ -59,7 +59,7 @@ ilk denemeydi, oradaki kararlar ve `yayla.rs` mantığı buraya taşınır.
 - `space.new` aktif yaylayı etiketler. Komutlar: `yayla.select:N`, `yayla.next`, `yayla.prev`, `space.move-to-yayla`.
 - Makine filtresi: yaylanın makinelerinin space'leri görünür; bağlantılar kopmaz.
 
-### Faz 3 — Sağ şerit ✅ kod (kullanıcı testi bekliyor)
+### Faz 3 — Sağ şerit ✅ (kullanıcı testi 2026-12-02)
 - Layout: root'a sağ blok `{"id":"yayla-rail","size":{"px":44},"content":{"mod":"yayla"}}`.
 - `defaults/mods/yayla/`: kısa ad + renk, aktif vurgu, `+`, tıkla-geç, `agents()` ile diğer yaylalarda rozet.
 - Kısayollar `keys.macos.json`: `cmd-ctrl-1..9`, `cmd-ctrl-[`/`]`.
