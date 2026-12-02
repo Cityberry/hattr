@@ -53,6 +53,7 @@ pub const COMMANDS: &[Command] = &[
     // HATTR: yaylas group spaces and machines; a screen shows one at a time.
     cmd("yayla.list", &[], "List the yaylas: id, index, name, short, color, icon, local, machines, spaces (how many), current, default."),
     cmd("yayla.import", &[], "Import machines and spaces from Herdr on this Mac: shows what it found and asks first; Herdr is only read."),
+    cmd("yayla.pick", &[opt("id"), req("space"), req("picked")], "Pick a space (its id) into a yayla (default: the shown one), from any machine: it shows there and only there. picked false sends it back to where its machine puts it. Kept on this Mac."),
     cmd("yayla.new", &[opt("name"), opt("color"), opt("icon"), opt("focus")], "Make a yayla (at most 10; name up to 10 characters; asks the person when no name). color #rrggbb (default: one no other yayla uses), icon lucide:<name> or an emoji. It is shown at once unless focus is false."),
     cmd("yayla.select", &[opt("index"), opt("id")], "Show a yayla (by position, 1 = first, or id): only its spaces, agents and machines show."),
     cmd("yayla.next", &[], "Show the next yayla."),

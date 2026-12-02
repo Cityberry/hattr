@@ -50,6 +50,10 @@ pub struct Yayla {
     /// Machines (`hc machine ls` names) whose spaces show.
     #[serde(default)]
     pub machines: BTreeSet<String>,
+    /// Spaces picked one by one (ids), from any machine: they show here and
+    /// only here. Kept on this Mac, nothing is written to the machine.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub picked: BTreeSet<String>,
 }
 
 fn yes() -> bool {
@@ -66,6 +70,7 @@ impl Yayla {
             icon: None,
             local: true,
             machines: BTreeSet::new(),
+            picked: BTreeSet::new(),
         }
     }
 
@@ -311,7 +316,7 @@ impl Book {
                 .map(|(i, (y, n))| {
                     serde_json::json!({
                         "id": y.id, "index": i + 1, "name": y.label, "short": y.short, "color": y.color, "icon": y.icon,
-                        "local": y.local, "machines": y.machines, "spaces": n,
+                        "local": y.local, "machines": y.machines, "picked": y.picked, "spaces": n,
                         "current": y.id == self.current, "default": y.id == self.default,
                     })
                 })
@@ -335,6 +340,25 @@ impl Book {
 
     // ---- spaces ----
 
+    /// The yayla that picked this space, if one did.
+    fn picked_by(&self, space: &Space) -> Option<&Yayla> {
+        self.yaylas.iter().find(|y| y.picked.contains(&space.id))
+    }
+
+    /// Pick a space into a yayla (it leaves any other that picked it), or
+    /// unpick it (it goes back to where its machine puts it).
+    pub fn pick(&mut self, id: &str, space: &str, on: bool) -> Result<(), String> {
+        self.get(id).ok_or_else(|| format!("no yayla {id}"))?;
+        for y in &mut self.yaylas {
+            if y.id == id && on {
+                y.picked.insert(space.to_owned());
+            } else {
+                y.picked.remove(space);
+            }
+        }
+        Ok(())
+    }
+
     /// The yayla a space is tagged with, if that yayla exists and shows the
     /// space's machine (else the tag is ignored, so nothing disappears).
     fn tagged(&self, space: &Space) -> Option<&Yayla> {
@@ -348,6 +372,9 @@ impl Book {
     /// on; so switching a machine on or off in yaylas spreads its spaces
     /// without writing anything to the machine.
     pub fn shows_in(&self, y: &Yayla, space: &Space) -> bool {
+        if let Some(p) = self.picked_by(space) {
+            return p.id == y.id;
+        }
         if let Some(t) = self.tagged(space) {
             return t.id == y.id;
         }
@@ -362,6 +389,9 @@ impl Book {
     /// The yayla a space belongs to (for notifications and following): its
     /// tag, else the first yayla that shows it, else the default.
     pub fn yayla_of(&self, space: &Space) -> &str {
+        if let Some(p) = self.picked_by(space) {
+            return &p.id;
+        }
         if let Some(t) = self.tagged(space) {
             return &t.id;
         }
@@ -762,5 +792,25 @@ mod tests {
         assert_eq!(book.current().label, "YAYLA");
         assert!(book.is_default(&book.current().id.clone()) && book.current().id != only);
         assert!(book.current().local && book.current().machines.contains("abox"));
+    }
+
+    #[test]
+    fn picked_spaces_come_from_any_machine_and_show_only_there() {
+        let mut book = Book::initial(["s02"]);
+        let ana = book.current().id.clone();
+        let p = book.add("Proje").unwrap();
+        book.edit(&p, |y| y.local = false).unwrap();
+        let (mac, s1, s2) = (space("m", None), space("a", Some("s02")), space("b", Some("s02")));
+        book.pick(&p, &mac.id, true).unwrap();
+        book.pick(&p, &s1.id, true).unwrap();
+        // Proje turns on neither this Mac nor s02, yet shows its picks.
+        assert_eq!(book.counts([&mac, &s1, &s2]), vec![1, 2]);
+        book.select(&p);
+        assert!(book.shows(&mac) && book.shows(&s1) && !book.shows(&s2));
+        // Picking elsewhere moves it; unpicking sends it back.
+        book.pick(&ana, &s1.id, true).unwrap();
+        assert_eq!(book.yayla_of(&s1), ana.as_str());
+        book.pick(&ana, &s1.id, false).unwrap();
+        assert_eq!(book.counts([&mac, &s1, &s2]), vec![2, 1]);
     }
 }

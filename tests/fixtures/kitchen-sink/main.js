@@ -108,6 +108,7 @@ import {
   machines,
   spaces,
   yaylas,
+  yaylaSpaces,
   agents,
   panes,
   setAgentOrder,
@@ -437,6 +438,7 @@ export default class KitchenSink extends View {
     void machines();
     void spaces();
     void yaylas();
+    void yaylaSpaces();
     void agents();
     void panes();
     setAgentOrder(["t1"]);

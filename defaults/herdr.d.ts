@@ -175,6 +175,8 @@ export interface YaylaInfo {
   local: boolean;
   /** Machines (`hc machine ls` names) whose spaces show. */
   machines: string[];
+  /** Spaces (ids) picked one by one, from any machine: they show here only. */
+  picked: string[];
   /** How many spaces it holds. */
   spaces: number;
   /** Agents in it that need the person, and that finished unseen. */
@@ -186,6 +188,19 @@ export interface YaylaInfo {
 
 /** Yaylas in rail order. Mods re-render when they change. */
 export function yaylas(): YaylaInfo[];
+
+/** HATTR: every space, whichever yayla shows it, for picking (`yayla.pick`). */
+export interface YaylaSpace {
+  id: string;
+  name: string;
+  /** null: this computer. */
+  machine: string | null;
+  /** Ids of the yaylas that show it (none: its machine is off everywhere). */
+  yaylas: string[];
+}
+
+/** Every space with the yaylas that show it. */
+export function yaylaSpaces(): YaylaSpace[];
 
 /** How a terminal shows, from the app's program table (programs.json): the agent's own
  *  report, else the program it runs. Draw `icon` with `svg(icon)` in a color when `tint`

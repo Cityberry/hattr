@@ -152,6 +152,7 @@ fn build_herdr_stub(state: Rc<RefCell<StubState>>) -> HostModule {
         ("checking", json!(false)),
         ("machines", json!([{ "name": null, "layout": "ready" }])),
         ("yaylas", json!([])),
+        ("yaylaSpaces", json!([])),
         (
             "spaces",
             json!([{

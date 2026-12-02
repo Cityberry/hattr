@@ -7,7 +7,7 @@
 // The switcher itself is in the tab row (mods/sheet-tabs/yayla.js).
 import { View, div, svg } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
-import { closeOverlay, hc, props, run, theme, yaylas } from "herdr";
+import { closeOverlay, hc, props, run, theme, yaylas, yaylaSpaces } from "herdr";
 import { Importer } from "./import.js";
 
 const MAX_NAME = 10;
@@ -63,6 +63,8 @@ export default class Yayla extends View {
     // Which machines this yayla shows (machines themselves are shared).
     this.local = editing?.local ?? true;
     this.picked = new Set(editing?.machines ?? []);
+    // Spaces picked one by one (from any machine): they show only here.
+    this.spaces = new Set(editing?.picked ?? []);
     this.machines = null;
     cx.spawn(async (cx) => {
       try {
@@ -83,6 +85,48 @@ export default class Yayla extends View {
       const was = before?.machines.includes(m) ?? false;
       if (was !== this.picked.has(m)) run("yayla.machine", { ...at, machine: m, shown: this.picked.has(m) });
     }
+    const had = new Set(before?.picked ?? []);
+    for (const sp of yaylaSpaces()) {
+      if (had.has(sp.id) !== this.spaces.has(sp.id)) run("yayla.pick", { ...at, space: sp.id, picked: this.spaces.has(sp.id) });
+    }
+  }
+
+  // Every space, by machine: picked ones show only in this yayla; a space
+  // its machine already brings here shows so, without a pick.
+  spacePicker(t) {
+    const all = yaylaSpaces();
+    if (!all.length) return div().text_size(12).text_color(t.dim).child("No spaces yet.");
+    const names = Object.fromEntries(this.list.map(y => [y.id, y]));
+    const groups = new Map();
+    for (const sp of all) {
+      const key = sp.machine ?? "";
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(sp);
+    }
+    const row = sp => {
+      const on = this.spaces.has(sp.id);
+      const elsewhere = (sp.yaylas ?? []).filter(id => id !== this.id).map(id => names[id]).filter(Boolean);
+      const viaMachine = !on && this.id && (sp.yaylas ?? []).includes(this.id);
+      return h_flex().id(`ys-${sp.id}`).h(26).px(6).gap(8).items_center().rounded(6).cursor_pointer()
+        .hover(s => s.bg(t.hover))
+        .on_click((_e, cx) => { on ? this.spaces.delete(sp.id) : this.spaces.add(sp.id); cx.notify(); })
+        .child(h_flex().size(14).flex_none().items_center().justify_center().rounded(4).border_1()
+          .border_color(on ? this.color : t.input).bg(on ? this.color : t.background)
+          .text_size(10).font_bold().text_color("#ffffff").child(on ? "✓" : ""))
+        .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(on || viaMachine ? t.foreground : t.muted).child(sp.name || "(unnamed)"))
+        .when(Boolean(viaMachine), el => el.child(div().text_size(11).text_color(t.dim).child("via machine")))
+        .when(!on && elsewhere.length > 0, el => el.child(h_flex().gap(4).items_center()
+          .children(elsewhere.slice(0, 2).map(y => h_flex().gap(3).items_center()
+            .child(div().size(6).rounded_full().bg(y.color ?? t.dim))
+            .child(div().text_size(11).text_color(t.dim).child(y.name))))));
+    };
+    return div().id("ys-list").max_h(200).overflow_y_scroll().rounded(8).border_1().border_color(t.input).p(4)
+      .child(v_flex().children([...groups].flatMap(([machine, list]) => [
+        h_flex().h(22).px(6).gap(6).items_center()
+          .child(svg(`mods/workspace-chrome/${machine ? "server" : "monitor"}.svg`).size(12).text_color(t.dim))
+          .child(div().text_size(11).text_color(t.dim).child(machine || "This Mac")),
+        ...list.map(row),
+      ])));
   }
 
   save() {
@@ -167,6 +211,8 @@ export default class Yayla extends View {
           .child(svg(`mods/workspace-chrome/${icon}.svg`).size(13).text_color(on ? this.color : t.dim))
           .child(text);
       })))
+      .child(label("Spaces picked one by one (from any machine; they show only here)"))
+      .child(this.spacePicker(t))
       .child(label("Icon"))
       .child(h_flex().gap(2).flex_wrap().children(ICONS.map(iconCell)))
       .child(h_flex().pt(10).gap(8).items_center()
