@@ -98,6 +98,12 @@ ilk denemeydi, oradaki kararlar ve `yayla.rs` mantığı buraya taşınır.
 - Kaynak upstream'de yok. Mobil istemci gateway'e (Faz 6) WebSocket/TLS ile bağlanır; core yerel socket'te kalır.
 - Ara çözüm bugün: telefonda WireGuard app + AllowedIPs sadece sunucu subnet'leri (split tunnel) + SSH app.
 
+## 4c. Bilinen sınırlar (Faz 2 incelemesi)
+- Yayla id'leri Mac'e özel, etiket (`rest.yayla`) ise core'da paylaşılıyor: başka Mac'in etiketi burada
+  "Ana" görünür; burada o space'i Ana'ya taşımak diğer Mac'in etiketini siler. → Termius tarzı senkron gündeminde çöz.
+- Başka ekran bir space'i yeniden etiketlerse bu ekran o space'i takip ederek yayla değiştirebilir.
+- Gizli yaylalardaki agent'lar toast/ses verir ama mod'lara giden agent listesinde yok → Faz 3 rozetleri.
+
 ## 5. Açık sorular
 Kararlar (2026-12-02):
 1. Space tek yaylada olur (tek etiket).

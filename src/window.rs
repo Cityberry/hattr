@@ -2912,9 +2912,12 @@ impl AppWindow {
         let tab = Tab::new(&ctx, ctx_name, &pane, &addr);
         if focus { self.model.add_space(&space, name.trim(), &folder, tab) } else { self.model.add_space_unshown(&space, name.trim(), &folder, tab) }
         // HATTR: a new space joins the current yayla, and its machine shows there.
-        if let Some(on) = machine.as_deref().filter(|m| !self.yayla.current().shows_machine(Some(m))) {
+        if !self.yayla.current().shows_machine(machine.as_deref()) {
             let current = self.yayla.current_id().to_owned();
-            let _ = self.yayla.set_machine(&current, on, true);
+            let _ = match machine.as_deref() {
+                Some(on) => self.yayla.set_machine(&current, on, true),
+                None => self.yayla.edit(&current, |y| y.local = true),
+            };
             self.save_yayla();
         }
         if let Some(p) = self.model.space_mut(&space) {
@@ -3268,7 +3271,16 @@ impl AppWindow {
         if self.yayla.observe_machines(names.iter().map(String::as_str)) {
             self.save_yayla();
         }
-        match self.model.active_space() {
+        // An active id not loaded yet (a remote space whose document is on its
+        // way) decides nothing: `active_space()` would answer with another space.
+        let active = match self.model.active.as_deref() {
+            Some(id) => match self.model.space(id) {
+                Some(space) => Some(space),
+                None => return,
+            },
+            None => None,
+        };
+        match active {
             Some(active) if self.yayla.shows(active) => {
                 self.yayla_last.insert(self.yayla.current_id().to_owned(), active.id.clone());
             }
@@ -3459,6 +3471,8 @@ impl AppWindow {
                     return;
                 }
                 let addrs = self.model.remove_space(&id);
+                // HATTR: the next space shown is the yayla's own, not a neighbour elsewhere.
+                self.pick_yayla_space_if_hidden();
                 self.close_terminals(addrs, cx);
             }
             "space.rename" => {
