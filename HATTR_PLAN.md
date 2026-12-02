@@ -1,0 +1,91 @@
+# HATTR — plan (herdr-app tabanı)
+
+HATTR, [herdr-app](https://github.com/herdrdev/herdr-app) (Apache-2.0) üzerine kurulu kişisel bir fork.
+Kullanıcı günlük olarak Herdr.app + herdr-core kullanıyor; TUI (`herdr`) fork'u (`~/Projects/hattr`)
+ilk denemeydi, oradaki kararlar ve `yayla.rs` mantığı buraya taşınır.
+
+> **Yayla**: sürünün mevsime göre taşındığı yer. Her yayla kendi space'lerini, makinelerini
+> ve ayarlarını taşır; yaylalar arasında tek kısayolla geçilir.
+
+## 1. Kararlar
+
+| Konu | Karar |
+|---|---|
+| Kavram adı | **Yayla**. Hiyerarşi: Yayla → Space → Tab → Pane |
+| Switcher | Sağ kenarda dikey şerit (layout bloğu + mod), kısayollar |
+| Makine | Tanım ortak (core'da). Yayla sadece hangi makinenin space'lerini göstereceğini seçer |
+| Arka plan yaylaları | Bağlı kalır; şeritte agent rozeti |
+| Ayarlar | Global + yayla bazlı override (env, dizin/shell, renk, bildirim) |
+| Atanmamış space | Varsayılan yaylada görünür, hiçbir şey kaybolmaz |
+| Upstream | Soft fork, düzenli rebase. Upstream'e PR/issue yok |
+| Core | **Dokunulmaz** (core kuralı: layout/workspace kavramı core'a girmez). `hattr-core` fork'u sadece referans/izole test için |
+
+## 2. Mimari özet
+
+- App = gpui (vendored) + JSON layout ağacı (`defaults/layouts/main.json`) + QuickJS mod'ları (`defaults/mods/*`).
+- `Space { id, name, folder, machine, tabs, active, rest }` (`src/model.rs:31`). Paylaşılan kısmı her makinenin
+  core'unda `"herdr-app"` dokümanı olarak (`src/mirror*.rs`); ekran başı durum `view.json`.
+  `rest` bilinmeyen alanları korur → `"yayla": "<id>"` etiketi şema kırmadan saklanır.
+- Space geçişi: `space.select/next/prev` (`src/window.rs:3397`), tüm space'leri indeksliyor.
+- Makineler core'da (`hc machine add ... [--via cmd]`); app `machine.list` ile okur, space'leri makineye göre gruplar.
+- Mod API (`defaults/herdr.d.ts`): `spaces()`, `machines()`, `agents()`, `run()`, `hc()`, `shared/setShared`,
+  `openOverlay`, `notify`, `setBadge`, `theme()`. Mod'lar filtreleme yapamaz → küçük Rust yaması gerekli.
+- Core'un auth modeli yok: socket'e erişen = tam shell. Misafir/mobil için ayrı gateway şart.
+
+## 3. Ortam ve güvenlik kuralları
+
+- Rust 1.95.0 (CI pin), zig 0.16.0 (`~/.local/zig/...`), submodule `vendor/ghostty`.
+- **Asla**: `just install` (Herdr.app'i ezer), hattr-core'da `just install` (gerçek core'u değiştirir/restart eder),
+  `HERDR_APP_HOME` olmadan binary başlatmak, agent shell'inden çıplak `hc` çalıştırmak.
+- Dev çalıştırma: `HC_SESSION=hattr-dev HERDR_APP_HOME=<scratch> HERDR_APP_ID=<ayrı id> target/debug/herdr-app`
+  (bkz. `scripts/sandbox`). → Faz 0'da `just hattr-dev` tarifi.
+
+## 4. Fazlar
+
+### Faz 0 — Fork hijyeni (~1 oturum)
+1. `just hattr-dev`: izole app home + `HC_SESSION=hattr-dev` + ayrı app id ile çalıştır.
+2. `just hattr-install`: `~/Applications/HATTR.app` olarak ayrı kur (Herdr.app'e dokunmadan), ayrı bundle id.
+3. App/core auto-update ve "core'u kur/güncelle" akışını incele; HATTR'ın Herdr'ın core'unu bozmadığından emin ol.
+4. Görünen branding: uygulama adı, pencere başlığı, ikon (sonra).
+5. `just upstream-sync`, README fork notu.
+
+### Faz 1 — Yayla modeli (~1 oturum)
+- `src/yayla.rs`: TUI'deki `yayla.rs` mantığının portu. Yayla listesi app home'da `yayla.json`
+  (`id, label, short, color, machines`), aktif yayla ekran başı (`view.json` yanında).
+- Space üyeliği: space'in `rest.yayla` alanı (core dokümanında, tüm ekranlarda tutarlı).
+
+### Faz 2 — Filtreleme (~1-2 oturum)
+- `spaces()` yayınında, `space.select/next/prev` indekslemesinde ve aktif-space fallback'inde aktif yaylaya filtre.
+- `space.new` aktif yaylayı etiketler. Komutlar: `yayla.select:N`, `yayla.next`, `yayla.prev`, `space.move-to-yayla`.
+- Makine filtresi: yaylanın makinelerinin space'leri görünür; bağlantılar kopmaz.
+
+### Faz 3 — Sağ şerit (~1 oturum)
+- Layout: root'a sağ blok `{"id":"yayla-rail","size":{"px":44},"content":{"mod":"yayla"}}`.
+- `defaults/mods/yayla/`: kısa ad + renk, aktif vurgu, `+`, tıkla-geç, `agents()` ile diğer yaylalarda rozet.
+- Kısayollar `keys.macos.json` (`ctrl-1..9` space'lerde dolu; yayla için ör. `cmd-ctrl-1..9`).
+
+### Faz 4 — Yayla bazlı ayarlar (~1-2 oturum)
+- `settings.json` global; `yayla.json` içinde override. Renk/tema `theme()` ile.
+- Env / varsayılan dizin / shell: `space.new`/`tab.new` (`window.rs:3303`, `src/spawn.rs`) spawn argümanlarına enjeksiyon.
+
+### Faz 5 — Tünel: makine başına gömülü WireGuard (~3-5 oturum)
+- Core'a dokunmadan: `hc machine add <ad> --via 'hattr-wg <profil> ssh ...'` (`--via` stdin/stdout geçiren komut alır).
+- `hattr-wg`: boringtun `noise::Tunn` (BSD-3) + smoltcp (0BSD), root/TUN yok; profil başına tek daemon,
+  birden çok makine paylaşır. Key macOS Keychain'de. `hattr tunnel import file.conf`.
+- **HATTR için ayrı WireGuard peer şart** (sistem VPN'i ile aynı key → iki oturum birbirini düşürür).
+- App'te "makine ekle" formu: hedef + opsiyonel `.conf`.
+
+### Faz 6 — Misafir erişimi (~2-3 oturum)
+- Core auth içermediği için **gateway**: yerel socket'i tutar, süreli/geri alınabilir token verir,
+  sadece `attach` (view-only'de `observe` zorlanır), `read`, `events` iletir, yayla/space kapsamına filtreler.
+- Hızlı alternatif MVP: `authorized_keys` + `restrict,pty,expiry-time,command=` ile tek pane paylaşımı.
+- Faz 5 ile: misafire sadece sshd/gateway portuna izinli kısıtlı WireGuard peer.
+
+### Faz 7 — Mobil (iOS/iPadOS/Android)
+- Kaynak upstream'de yok. Mobil istemci gateway'e (Faz 6) WebSocket/TLS ile bağlanır; core yerel socket'te kalır.
+- Ara çözüm bugün: telefonda WireGuard app + AllowedIPs sadece sunucu subnet'leri (split tunnel) + SSH app.
+
+## 5. Açık sorular
+1. Bir space aynı anda iki yaylada olabilsin mi? (İlk sürüm: hayır, tek etiket.)
+2. Yayla listesi Mac'ler arası senkron olsun mu?
+3. Yayla kısayolu: `cmd-ctrl-1..9` uygun mu?
