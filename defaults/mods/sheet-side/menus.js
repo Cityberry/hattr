@@ -1,6 +1,6 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { closeOverlay, exec, keys, machines, openOverlay, panes, props, run, setShared, shared, spaces, window } from "herdr";
+import { closeOverlay, exec, keys, machines, openOverlay, panes, props, run, setShared, shared, spaces, window, yaylas } from "herdr";
 import { coreMachines, DEFAULT_COLOR, PALETTE, markFill, place } from "./spaces.js";
 
 export function formatShortcut(keys, mac) {
@@ -91,9 +91,14 @@ export class SidebarMenu {
     const active = spaces().find(s => s.active)?.machine ?? null;
     const next = machinesFromSpaces();
     const names = new Set([...machines(), ...(this.coreMachines ?? [])].map(m => m.name).filter(Boolean));
+    // HATTR: only the machines the shown yayla turns on (or shows a space of);
+    // picking another would quietly add it to this yayla.
+    const y = yaylas().find(y => y.current);
+    const inYayla = name => !y || (name === null ? y.local : y.machines.includes(name));
     for (const remote of [...names].sort()) {
-      if (!next.has(remote)) next.set(remote, null);
+      if (!next.has(remote) && inYayla(remote)) next.set(remote, null);
     }
+    if (!next.get(null) && !inYayla(null)) next.delete(null);
     return [
       ...[...next].map(([name, space]) => ({
         label: name ?? "This computer", icon: name ? "server" : "monitor", checked: name === active,

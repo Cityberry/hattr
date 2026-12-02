@@ -85,7 +85,11 @@ Kural: etiketsiz space, Ana o makineyi gösteriyorsa Ana'da; değilse o makineyi
 - **Onboarding güncellemesi**: açılıştaki karşılama (`frame-welcome` overlay) HATTR markası + Yayla tanıtımı +
   "Herdr'dan içe aktar" adımı.
 
-### Faz 4 — Yayla bazlı ayarlar (~1-2 oturum)
+### Faz 4 — Yayla bazlı ayarlar ✅ (2026-12-02, kullanıcı testi bekliyor)
+- `yaylas/<id>.json` settings.json'ın üstüne anahtar anahtar; Settings'te "Settings for: All yaylas | <yayla>" (Look/Keyboard/Alerts). Makineler ortak.
+- Yayla diyaloğu: makine seçimi + tek tek space seçimi (`yayla.pick`, yerel, uzağa yazmaz), silmede onay, son yayla silinirse "YAYLA".
+- Sol alt makine menüsü sadece yaylanın makineleri.
+- Not: env/varsayılan klasör/shell ayarı Herdr'da yok; istenirse ayrı iş.
 - `settings.json` global; `yayla.json` içinde override. Renk/tema `theme()` ile.
 - Env / varsayılan dizin / shell: `space.new`/`tab.new` (`window.rs:3303`, `src/spawn.rs`) spawn argümanlarına enjeksiyon.
 

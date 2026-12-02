@@ -2216,7 +2216,14 @@ impl AppWindow {
             "name": (!name.is_empty()).then_some(name), "layout": slot.layout(),
         })).collect();
         let yaylas = self.yayla_json();
+        // HATTR: every space with the yaylas that show it, for picking.
+        let all: Vec<Value> = m.spaces.iter().enumerate().map(|(i, p)| {
+            let name = model::space_json(m, p, i, None, &home)["name"].clone();
+            let shown: Vec<&str> = self.yayla.yaylas().iter().filter(|y| self.yayla.shows_in(y, p)).map(|y| y.id.as_str()).collect();
+            json!({ "id": p.id, "name": name, "machine": p.machine, "yaylas": shown })
+        }).collect();
         let mut changed = mods::publish_yaylas(yaylas);
+        changed |= mods::publish_yayla_spaces(Value::Array(all));
         changed |= mods::publish_machines(Value::Array(machines));
         changed |= mods::publish_spaces(Value::Array(spaces));
         changed |= mods::publish_agents(Value::Array(agents));
@@ -3640,6 +3647,16 @@ impl AppWindow {
                 self.save_yayla();
                 let _ = std::fs::remove_file(settings::yayla_path(&id));
                 self.reload_config(window, cx);
+            }
+            "yayla.pick" => {
+                let id = Self::owned(a, "id").unwrap_or_else(|| self.yayla.current_id().to_owned());
+                let (Some(space), Some(on)) = (Self::arg(a, "space"), a.get("picked").and_then(Value::as_bool)) else {
+                    return self.fail("yayla.pick needs space and picked");
+                };
+                if !self.model.spaces.iter().any(|p| p.id == space) { return self.fail("no such space"); }
+                if let Err(e) = self.yayla.pick(&id, space, on) { return self.fail(e); }
+                self.pick_yayla_space_if_hidden();
+                self.save_yayla();
             }
             "yayla.machine" => {
                 let id = Self::owned(a, "id").unwrap_or_else(|| self.yayla.current_id().to_owned());
