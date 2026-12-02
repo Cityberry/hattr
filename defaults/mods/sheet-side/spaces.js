@@ -5,7 +5,14 @@
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions } from "herdr";
+import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions, yaylas } from "herdr";
+
+// HATTR: machine rows only for the machines the shown yayla turns on.
+const inYayla = name => {
+  const y = yaylas().find(y => y.current);
+  return !y || (name === null ? y.local : y.machines.includes(name));
+};
+const yaylaCount = () => yaylas().length;
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
@@ -410,7 +417,7 @@ export class SpaceList {
     // children, and machine headers, login notes and loading rows count too.
     this.activeAt = -1;
     let before = 0;
-    const remote = [...new Set([...rows.map(r => r.w.machine).filter(Boolean), ...this.machines.map(m => m.name), ...Object.keys(this.reconnecting)])].sort();
+    const remote = [...new Set([...rows.map(r => r.w.machine).filter(Boolean), ...this.machines.map(m => m.name), ...Object.keys(this.reconnecting)])].filter(inYayla).sort();
     const loading = m => {
       const layout = ms.find(k => k.name === m)?.layout;
       return layout === "loading" || (!layout && this.machines.some(k => k.name === m && k.state === "connected"))
@@ -422,7 +429,7 @@ export class SpaceList {
       this.activeAt = rows.findIndex(r => r.w.active);
       return rows.map(draw);
     }
-    const machineNames = [null, ...remote];
+    const machineNames = [...(inYayla(null) || rows.some(r => !r.w.machine) ? [null] : []), ...remote];
     return machineNames.flatMap((m) => {
       const mine = rows.filter((r) => (r.w.machine ?? null) === m);
       const repair = this.reconnecting[m];
@@ -599,7 +606,8 @@ export class SpaceList {
     const colors = { ...(shared("space.colors") ?? {}) };
     let changed = false;
     // Absent spaces can be on a machine whose layout has not loaded yet.
-    if (sp.length && this.machinesLoaded && ms.length && ms.every(m => m.layout === "ready")
+    // HATTR: other yaylas' spaces are absent here, not gone; keep their colors.
+    if (yaylaCount() <= 1 && sp.length && this.machinesLoaded && ms.length && ms.every(m => m.layout === "ready")
       && this.machines.every(m => m.state === "connected" && ms.some(slot => slot.name === m.name))) {
       const ids = new Set(sp.map(p => p.id));
       for (const id of Object.keys(colors)) {

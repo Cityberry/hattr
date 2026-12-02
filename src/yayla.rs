@@ -276,12 +276,15 @@ impl Book {
         !fresh.is_empty()
     }
 
-    /// Where to go when the shown space isn't in the current yayla: the
-    /// space's own yayla if that one shows its machine (following a click on
-    /// an agent elsewhere), else None (pick a space of the current yayla).
+    /// Where to go when the shown space isn't in the current yayla: a yayla
+    /// that shows it (following a click on an agent elsewhere), else None
+    /// (pick a space of the current yayla).
     pub fn home_of(&self, space: &Space) -> Option<String> {
+        if self.shows(space) {
+            return None;
+        }
         let id = self.yayla_of(space);
-        (id != self.current && self.get(id)?.shows_machine(space.machine.as_deref())).then(|| id.to_owned())
+        (id != self.current && self.shows_in(self.get(id)?, space)).then(|| id.to_owned())
     }
 
     pub fn current_id(&self) -> &str {
@@ -323,20 +326,42 @@ impl Book {
 
     // ---- spaces ----
 
-    /// The yayla a space belongs to: its tag if that yayla exists, else the default.
-    pub fn yayla_of(&self, space: &Space) -> &str {
-        match space.rest.get(SPACE_FIELD).and_then(|v| v.as_str()) {
-            Some(id) if self.get(id).is_some() => {
-                self.get(id).map(|y| y.id.as_str()).unwrap_or(&self.default)
-            }
-            _ => &self.default,
+    /// The yayla a space is tagged with, if that yayla exists and shows the
+    /// space's machine (else the tag is ignored, so nothing disappears).
+    fn tagged(&self, space: &Space) -> Option<&Yayla> {
+        let id = space.rest.get(SPACE_FIELD)?.as_str()?;
+        self.get(id).filter(|y| y.shows_machine(space.machine.as_deref()))
+    }
+
+    /// Whether a yayla shows a space. A tagged space lives in its yayla. An
+    /// untagged one (every space Herdr made) lives in the default yayla when
+    /// that shows its machine, else in every yayla that turns its machine
+    /// on; so switching a machine on or off in yaylas spreads its spaces
+    /// without writing anything to the machine.
+    pub fn shows_in(&self, y: &Yayla, space: &Space) -> bool {
+        if let Some(t) = self.tagged(space) {
+            return t.id == y.id;
         }
+        let machine = space.machine.as_deref();
+        let is_default = y.id == self.default;
+        if self.get(&self.default).is_some_and(|d| d.shows_machine(machine)) {
+            return is_default;
+        }
+        !is_default && y.shows_machine(machine)
+    }
+
+    /// The yayla a space belongs to (for notifications and following): its
+    /// tag, else the first yayla that shows it, else the default.
+    pub fn yayla_of(&self, space: &Space) -> &str {
+        if let Some(t) = self.tagged(space) {
+            return &t.id;
+        }
+        self.yaylas.iter().find(|y| self.shows_in(y, space)).map_or(&self.default, |y| &y.id)
     }
 
     /// Whether the current yayla shows this space.
     pub fn shows(&self, space: &Space) -> bool {
-        self.yayla_of(space) == self.current
-            && self.current().shows_machine(space.machine.as_deref())
+        self.get(&self.current).is_some_and(|y| self.shows_in(y, space))
     }
 
     /// Put a space in a yayla. The default yayla clears the tag, so spaces
@@ -356,16 +381,17 @@ impl Book {
         self.tag(space, &self.current.clone());
     }
 
-    /// How many spaces each yayla holds, in rail order (for badges/empty hints).
+    /// How many spaces each yayla shows, in rail order (for badges/empty hints).
     pub fn counts<'a>(&self, spaces: impl IntoIterator<Item = &'a Space>) -> Vec<usize> {
         let mut counts = vec![0; self.yaylas.len()];
         for space in spaces {
-            if let Some(i) = self.index(self.yayla_of(space)) {
-                counts[i] += 1;
+            for (i, y) in self.yaylas.iter().enumerate() {
+                counts[i] += usize::from(self.shows_in(y, space));
             }
         }
         counts
     }
+
 
     // ---- files ----
 
@@ -575,6 +601,28 @@ mod tests {
     }
 
     #[test]
+    fn machines_switched_on_spread_untagged_spaces() {
+        let mut book = Book::initial(["abox", "dbox"]);
+        let ana = book.current().id.clone();
+        let a = book.add("abox").unwrap();
+        let d = book.add("dbox").unwrap();
+        for (id, machine) in [(&a, "abox"), (&d, "dbox")] {
+            book.edit(id, |y| y.local = false).unwrap();
+            book.set_machine(id, machine, true).unwrap();
+        }
+        book.set_machine(&ana, "abox", false).unwrap();
+        let (local, on_a, on_d) = (space("l", None), space("x", Some("abox")), space("y", Some("dbox")));
+        // Ana still shows dbox, so dbox's untagged spaces stay there.
+        assert_eq!(book.counts([&local, &on_a, &on_d]), vec![2, 1, 0]);
+        book.set_machine(&ana, "dbox", false).unwrap();
+        assert_eq!(book.counts([&local, &on_a, &on_d]), vec![1, 1, 1]);
+        assert_eq!(book.yayla_of(&on_d), d.as_str());
+        book.select(&d);
+        assert!(book.shows(&on_d) && !book.shows(&on_a) && !book.shows(&local));
+        assert_eq!(book.home_of(&on_a).as_deref(), Some(a.as_str()));
+    }
+
+    #[test]
     fn stepping_wraps_and_index_selects() {
         let mut book = Book::initial([]);
         book.add("B").unwrap();
@@ -637,8 +685,9 @@ mod tests {
         assert_eq!(book.home_of(&s), None);
         book.select(&p1);
         assert_eq!(book.home_of(&space("plain", None)).as_deref(), Some(ana.as_str()));
+        // p1 no longer shows local spaces, so its tag is ignored: s is Ana's.
         let list = book.to_json([&s]);
-        assert_eq!(list[1]["spaces"], 1);
+        assert_eq!((list[0]["spaces"].clone(), list[1]["spaces"].clone()), (serde_json::json!(1), serde_json::json!(0)));
         assert_eq!(list[1]["name"], "Proje 1");
         assert_eq!(list[1]["current"], true);
     }
