@@ -3254,15 +3254,22 @@ impl AppWindow {
         let m = &self.model;
         let mut alerts: HashMap<&str, (usize, usize)> = HashMap::new();
         for p in &m.spaces {
-            let entry = alerts.entry(self.yayla.yayla_of(p)).or_default();
+            let (mut blocked, mut done) = (0, 0);
             for c in &p.tabs {
                 for a in model::addresses(&c.root) {
                     match m.status(&a) {
-                        Some("blocked") => entry.0 += 1,
-                        Some("done") => entry.1 += 1,
+                        Some("blocked") => blocked += 1,
+                        Some("done") => done += 1,
                         _ => {}
                     }
                 }
+            }
+            if blocked + done == 0 {
+                continue;
+            }
+            for y in self.yayla.yaylas().iter().filter(|y| self.yayla.shows_in(y, p)) {
+                let entry = alerts.entry(y.id.as_str()).or_default();
+                (entry.0, entry.1) = (entry.0 + blocked, entry.1 + done);
             }
         }
         let mut yaylas = self.yayla.to_json(&m.spaces);

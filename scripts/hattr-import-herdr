@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""HATTR: bring machines and spaces over from Herdr.
+
+Reads Herdr (never writes to it):
+  - machines:     HC_SESSION=<from> hc machine ls --json
+  - local spaces: the "herdr-app" doc in that core (doc.get), names from a
+                  running Herdr (`herdr-app ls`) when it is open
+
+Writes to HATTR only:
+  - the same machines (target, --via, --session) in HATTR's core
+  - local spaces again, same folder/name/tabs/panes (running programs don't
+    move: cores are separate; panes open shells in their folders)
+  - remote spaces need nothing: HATTR reaches the same core on each machine
+    and sees the same spaces, like a second Herdr screen
+  - with --by-machine: one yayla per machine (Ana keeps this Mac), each
+    showing only its machine
+
+Default is a dry run that prints the plan; --apply does it.
+  scripts/hattr-import-herdr [--dev] [--by-machine] [--apply]
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+p = argparse.ArgumentParser()
+p.add_argument("--from-session", default="default", help="Herdr's hc session (read only)")
+p.add_argument("--dev", action="store_true", help="import into the isolated dev run, not HATTR.app")
+p.add_argument("--by-machine", action="store_true", help="one yayla per machine")
+p.add_argument("--apply", action="store_true", help="do it (default: print the plan)")
+args = p.parse_args()
+
+if args.dev:
+    target = {"HC_SESSION": "hattr-dev", "HERDR_APP_HOME": "/var/tmp/hattr-dev/home",
+              "HERDR_APP_ID": "hattr-dev", "XDG_STATE_HOME": "/var/tmp/hattr-dev/state"}
+    app = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "target", "debug", "herdr-app")
+else:
+    target = {"HC_SESSION": "hattr", "HERDR_APP_HOME": f"{HOME}/.config/hattr-app", "HERDR_APP_ID": "hattr"}
+    app = f"{HOME}/Applications/HATTR.app/Contents/MacOS/HATTR"
+if target["HC_SESSION"] == args.from_session:
+    sys.exit("refusing: source and target are the same core session")
+
+source_env = {k: v for k, v in os.environ.items() if k not in ("HC_SESSION", "XDG_STATE_HOME", "HERDR_APP_HOME", "HERDR_APP_ID")}
+source_env["HC_SESSION"] = args.from_session
+target_env = {**source_env, **target}
+
+
+def sh(argv, env, check=True, stdin=None):
+    r = subprocess.run(argv, env=env, capture_output=True, text=True, input=stdin, timeout=120)
+    if check and r.returncode != 0:
+        raise SystemExit(f"{' '.join(argv)}: {r.stderr.strip() or r.stdout.strip()}")
+    return r.stdout
+
+
+def machines(env):
+    out = sh(["hc", "machine", "ls", "--json"], env, check=False)
+    try:
+        data = json.loads(out)
+    except ValueError:
+        return []
+    return data if isinstance(data, list) else data.get("machines", [])
+
+
+def herdr_doc():
+    lines = [{"jsonrpc": "2.0", "id": 0, "method": "hello", "params": {}},
+             {"jsonrpc": "2.0", "id": 1, "method": "doc.get", "params": {"name": "herdr-app"}}]
+    out = sh(["hc", "connect"], source_env, stdin="".join(json.dumps(l) + "\n" for l in lines))
+    for line in out.splitlines():
+        msg = json.loads(line)
+        if msg.get("id") == 1:
+            return (msg.get("result") or {}).get("value") or {}
+    return {}
+
+
+def herdr_names():
+    """Space names as a running Herdr shows them (the doc leaves most empty)."""
+    cli = f"{HOME}/Applications/Herdr.app/Contents/MacOS/Herdr"
+    if not os.path.exists(cli):
+        return {}
+    env = {k: v for k, v in source_env.items() if k != "HC_SESSION"}
+    try:
+        return {s["id"]: s["name"] for s in json.loads(sh([cli, "ls"], env, check=False) or "{}").get("spaces", [])}
+    except ValueError:
+        return {}
+
+
+def do(cmd, **kw):
+    argv = [app, "do", cmd]
+    for k, v in kw.items():
+        argv += [f"--{k}", v if isinstance(v, str) else json.dumps(v)]
+    out = sh(argv, target_env)
+    try:
+        return json.loads(out) if out.strip() else None
+    except ValueError:
+        return out
+
+
+def panes(node):
+    """The split under a tab as a list of (direction, …) steps: how many
+    terminals sit side by side ("row") or stacked ("column")."""
+    kids = node.get("children") or []
+    if not kids:
+        return []
+    direction = "right" if node.get("type") == "row" else "down"
+    return [direction] * (len(kids) - 1)
+
+
+# ---- read ----
+src_machines = machines(source_env)
+have = {m["name"] for m in machines(target_env)}
+doc = herdr_doc()
+names = herdr_names()
+local = [s for s in doc.get("spaces", []) if not s.get("machine")]
+
+plan_m = [m for m in src_machines if m["name"] not in have]
+print(f"Herdr ({args.from_session}) → HATTR ({target['HC_SESSION']}){'' if args.apply else '  [dry run]'}")
+print("Machines:")
+for m in src_machines:
+    state = "already there" if m["name"] not in [x["name"] for x in plan_m] else "add"
+    print(f"  {m['name']:<12} {m.get('target') or ''}  ({state})")
+print("Local spaces (recreated; programs don't move):")
+for s in local:
+    name = s.get("name") or names.get(s["id"]) or ""
+    tabs = ", ".join(f"{t.get('name') or i + 1}×{len(panes(t.get('root', {}))) + 1}" for i, t in enumerate(s.get("tabs", [])))
+    print(f"  {name or '(unnamed)':<20} {s.get('folder') or '~'}  tabs: {tabs}")
+if args.by_machine:
+    print("Yaylas: Ana = this Mac; " + ", ".join(m["name"] for m in src_machines) + " = one each")
+
+if not args.apply:
+    print("\nNothing changed. Run again with --apply.")
+    sys.exit(0)
+
+# ---- write (HATTR only) ----
+try:
+    do("yayla.list")
+except SystemExit:
+    sys.exit("HATTR isn't running: open it first.")
+
+for m in plan_m:
+    argv = ["hc", "machine", "add"]
+    if m.get("via"):
+        argv += ["--via", m["via"], "--name", m["name"]]
+    elif m.get("target") and m["target"] != m["name"]:
+        argv += ["--name", m["name"]]
+    if m.get("session"):
+        argv += ["--session", m["session"]]
+    if not m.get("via"):
+        argv.append(m.get("target") or m["name"])
+    print("  +", m["name"])
+    sh(argv, target_env)
+
+for s in local:
+    name = s.get("name") or names.get(s["id"]) or ""
+    for i, t in enumerate(s.get("tabs", [])):
+        if i == 0:
+            do("space.new", folder=s.get("folder") or HOME, name=name, tab=t.get("name") or "", machine="", focus=True)
+        else:
+            do("tab.new", folder=s.get("folder") or HOME, name=t.get("name") or "", focus=True)
+        for direction in panes(t.get("root", {})):
+            do("pane.split", direction=direction)
+    print("  + space", name or s.get("folder"))
+
+if args.by_machine:
+    time.sleep(1)
+    book = do("yayla.list")
+    ana = next(y for y in book if y["default"])
+    for m in src_machines:
+        label = m["name"][:10]
+        y = next((y for y in book if y["name"] == label), None)
+        if y is None:
+            do("yayla.new", name=label, focus=False)
+            y = next(y for y in do("yayla.list") if y["name"] == label)
+        do("yayla.edit", id=y["id"], local=False)
+        do("yayla.machine", id=y["id"], machine=m["name"], shown=True)
+        do("yayla.machine", id=ana["id"], machine=m["name"], shown=False)
+        print("  + yayla", label)
+    do("yayla.select", id=ana["id"])
+print("Done.")
