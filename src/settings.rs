@@ -728,12 +728,33 @@ pub(crate) fn try_color(v: &str) -> Option<Hsla> {
 
 /// Reads settings.json (writing the defaults if it's missing), or says why it can't be used.
 pub fn load_person() -> Result<Person, String> {
+    load_person_in(None)
+}
+
+/// HATTR: a yayla's own settings (`yaylas/<id>.json`), each key replacing
+/// settings.json's. Machines aren't settings, so every yayla shares them.
+pub fn yayla_path(id: &str) -> PathBuf {
+    crate::mods::app_dir().join("yaylas").join(format!("{id}.json"))
+}
+
+/// settings.json with the yayla's own settings over it (None: just settings.json).
+pub fn load_person_in(yayla: Option<&str>) -> Result<Person, String> {
     let p = path();
     if !p.exists() {
         let _ = crate::persist::write_atomic(&p, serde_json::to_string_pretty(&Person::default()).unwrap() + "\n");
     }
     let text = std::fs::read_to_string(&p).map_err(|e| e.to_string())?;
-    parse_person(&text)
+    let Some(own) = yayla.and_then(|id| std::fs::read_to_string(yayla_path(id)).ok().map(|t| (id, t))) else {
+        return parse_person(&text);
+    };
+    parse_person(&merge_person(&text, own.1.as_str()).map_err(|e| format!("yaylas/{}.json: {e}", own.0))?)
+}
+
+fn merge_person(global: &str, own: &str) -> Result<String, String> {
+    let own: serde_json::Map<String, serde_json::Value> = serde_json::from_str(own).map_err(|e| e.to_string())?;
+    let mut base: serde_json::Map<String, serde_json::Value> = serde_json::from_str(global).map_err(|e| e.to_string())?;
+    base.extend(own);
+    Ok(serde_json::Value::Object(base).to_string())
 }
 
 fn parse_person(text: &str) -> Result<Person, String> {
@@ -1227,5 +1248,14 @@ mod tests {
         let section = guide.split("## The person").nth(1).and_then(|s| s.split("\n## ").next()).unwrap_or_default();
         let missing: Vec<&String> = keys.iter().filter(|k| !section.contains(&format!("`{k}`"))).collect();
         assert!(missing.is_empty(), "defaults/AGENTS.md (## The person) doesn't explain: {missing:?}");
+    }
+
+    #[test]
+    fn a_yayla_overrides_settings_key_by_key() {
+        let merged = merge_person(r#"{"zoom":1.2,"font_ligatures":true,"sounds":{"enabled":true}}"#, r#"{"zoom":1.5,"sounds":{"enabled":false}}"#).unwrap();
+        let person = parse_person(&merged).unwrap();
+        assert_eq!(person.zoom, 1.5);
+        assert!(person.font_ligatures && !person.sounds.enabled);
+        assert!(merge_person("{}", "[1]").is_err());
     }
 }
