@@ -443,6 +443,9 @@ struct Watched {
 
 pub struct AppWindow {
     core: Arc<Core>,
+    /// HATTR: which yayla this screen shows, and the space last shown in each.
+    yayla: crate::yayla::Book,
+    yayla_last: HashMap<String, String>,
     runtime: Option<Rc<ShellRuntime>>,
     restarting_mods: bool,
     load_recovery: Option<Instant>,
@@ -590,6 +593,8 @@ impl AppWindow {
         let seen = std::fs::read_to_string(file("seen.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
         let mut w = AppWindow {
             core,
+            yayla: crate::yayla::load_or_new(),
+            yayla_last: HashMap::new(),
             runtime,
             restarting_mods: false,
             load_recovery: None,
@@ -2131,11 +2136,14 @@ impl AppWindow {
 
     fn publish_model(&mut self, cx: &mut Context<Self>) {
         self.sync_terminal_padding(cx);
+        self.settle_yayla();
         let m = &self.model;
         let home = home();
+        // HATTR: only the current yayla's spaces, numbered as shown.
         let spaces: Vec<Value> = m
             .spaces
             .iter()
+            .filter(|p| self.yayla.shows(p))
             .enumerate()
             .map(|(i, p)| {
                 // The branch of the terminal the space shows first.
@@ -2171,7 +2179,8 @@ impl AppWindow {
                         "status": m.status(addr), "app": a.and_then(|a| a.app.clone()), "program": self.program(addr),
                         "focused": focused, "zoomed": zoomed, "movable": self.pane_movable(&p.id),
                     }));
-                    let Some(status) = m.status(addr) else { continue };
+                    // HATTR: the agent list is the current yayla's; others show as rail badges.
+                    let Some(status) = m.status(addr).filter(|_| self.yayla.shows(pr)) else { continue };
                     agents.push(json!({
                         "address": addr, "pane": p.id, "space": pr.id, "space_name": m.space_name(pr, &home),
                         "tab": ctx.id, "tab_index": ci + 1, "tab_name": Model::tab_name(pr, ctx), "pane_name": p.title,
@@ -2902,8 +2911,15 @@ impl AppWindow {
         let ctx_name = ctx_name.map(str::trim).unwrap_or_default();
         let tab = Tab::new(&ctx, ctx_name, &pane, &addr);
         if focus { self.model.add_space(&space, name.trim(), &folder, tab) } else { self.model.add_space_unshown(&space, name.trim(), &folder, tab) }
+        // HATTR: a new space joins the current yayla, and its machine shows there.
+        if let Some(on) = machine.as_deref().filter(|m| !self.yayla.current().shows_machine(Some(m))) {
+            let current = self.yayla.current_id().to_owned();
+            let _ = self.yayla.set_machine(&current, on, true);
+            self.save_yayla();
+        }
         if let Some(p) = self.model.space_mut(&space) {
             p.machine = machine;
+            self.yayla.adopt(p);
         }
         Ok(json!({ "space": space, "tab": ctx, "terminal": addr }))
     }
@@ -3222,6 +3238,67 @@ impl AppWindow {
         }
     }
 
+    // ---- HATTR: yayla helpers
+
+    fn save_yayla(&self) {
+        if let Err(e) = self.yayla.save() {
+            tracing::warn!("cannot save yayla.json: {e}");
+        }
+    }
+
+    /// The current yayla's spaces, in order.
+    fn shown_spaces(&self) -> Vec<String> {
+        self.model.spaces.iter().filter(|s| self.yayla.shows(s)).map(|s| s.id.clone()).collect()
+    }
+
+    /// A 1-based position among the shown spaces, as a position among all.
+    fn full_space_index(&self, shown_index: usize) -> usize {
+        let shown = self.shown_spaces();
+        match shown.get(shown_index.saturating_sub(1)) {
+            Some(id) => self.model.spaces.iter().position(|s| &s.id == id).map_or(shown_index, |i| i + 1),
+            None => self.model.spaces.len(),
+        }
+    }
+
+    /// Before publishing: new machines join the current yayla, and the shown
+    /// space stays inside it (a space shown from elsewhere, e.g. a clicked
+    /// agent, takes the screen to its own yayla).
+    fn settle_yayla(&mut self) {
+        let names: Vec<String> = self.documents.keys().filter(|n| !n.is_empty()).cloned().collect();
+        if self.yayla.observe_machines(names.iter().map(String::as_str)) {
+            self.save_yayla();
+        }
+        match self.model.active_space() {
+            Some(active) if self.yayla.shows(active) => {
+                self.yayla_last.insert(self.yayla.current_id().to_owned(), active.id.clone());
+            }
+            Some(active) => match self.yayla.home_of(active) {
+                Some(home) => {
+                    self.yayla.select(&home);
+                    self.save_yayla();
+                }
+                None => self.pick_yayla_space(),
+            },
+            None => self.pick_yayla_space(),
+        }
+    }
+
+    /// Shows the current yayla's last shown space, else its first, else none.
+    fn pick_yayla_space(&mut self) {
+        let shown = self.shown_spaces();
+        let last = self.yayla_last.get(self.yayla.current_id()).filter(|id| shown.contains(id)).cloned();
+        let next = last.or_else(|| shown.first().cloned());
+        if next != self.model.active {
+            self.model.active = next;
+        }
+    }
+
+    fn pick_yayla_space_if_hidden(&mut self) {
+        if !self.model.active_space().is_some_and(|s| self.yayla.shows(s)) {
+            self.pick_yayla_space();
+        }
+    }
+
     fn answer(&mut self, r: Result<Value, String>) {
         if let Err(e) = &r {
             tracing::warn!("{e}");
@@ -3305,7 +3382,7 @@ impl AppWindow {
             if !args.is_object() { args = json!({}); }
             args["machine"] = json!(machine);
         }
-        if matches!(name, "space.new" | "space.close" | "space.rename" | "space.move" | "tab.new" | "tab.close" | "tab.rename" | "tab.move" | "pane.split" | "pane.close" | "pane.swap" | "pane.rename" | "pane.resize" | "terminal.keep" | "terminal.park") {
+        if matches!(name, "space.new" | "space.close" | "space.rename" | "space.move" | "space.yayla" | "tab.new" | "tab.close" | "tab.rename" | "tab.move" | "pane.split" | "pane.close" | "pane.swap" | "pane.rename" | "pane.resize" | "terminal.keep" | "terminal.park") {
             let node = ["id", "space", "pane"].into_iter().find_map(|k| Self::arg(&args, k));
             let target = node.and_then(|id| self.model.space(id).or_else(|| self.model.space_of(id))).or_else(|| self.model.active_space());
             let machine = if name == "space.new" { Self::arg(&args, "machine") }
@@ -3392,12 +3469,14 @@ impl AppWindow {
             }
             "space.move" => {
                 let (Some(id), Some(i)) = (Self::arg(a, "id"), a.get("index").and_then(Value::as_u64)) else { return self.fail("space.move needs id and index") };
-                if !self.model.move_space(id, i as usize) { return self.fail(format!("no space {id:?}")); }
+                // HATTR: the index counts the spaces shown in this yayla.
+                let i = self.full_space_index(i as usize);
+                if !self.model.move_space(id, i) { return self.fail(format!("no space {id:?}")); }
             }
             "space.select" => {
                 let id = Self::owned(a, "id").or_else(|| {
                     let i = a.get("index").and_then(Value::as_u64)? as usize;
-                    self.model.spaces.get(i.checked_sub(1)?).map(|p| p.id.clone())
+                    self.shown_spaces().get(i.checked_sub(1)?).cloned()
                 });
                 match id.filter(|id| self.model.space(id).is_some()) {
                     Some(id) => self.model.active = Some(id),
@@ -3405,11 +3484,83 @@ impl AppWindow {
                 }
             }
             "space.next" | "space.prev" => {
-                let n = self.model.spaces.len();
-                if let Some(i) = self.model.active_index().filter(|_| n > 0) {
+                // HATTR: within the current yayla.
+                let shown = self.shown_spaces();
+                let n = shown.len();
+                if let Some(i) = self.model.active.as_ref().and_then(|a| shown.iter().position(|s| s == a)).filter(|_| n > 0) {
                     let j = if name == "space.next" { (i + 1) % n } else { (i + n - 1) % n };
-                    self.model.active = Some(self.model.spaces[j].id.clone());
+                    self.model.active = Some(shown[j].clone());
                 }
+            }
+            // ---- HATTR: yaylas
+            "yayla.list" => {
+                let list = self.yayla.to_json(&self.model.spaces);
+                self.answer(Ok(list));
+            }
+            "yayla.new" => {
+                let Some(label) = Self::arg(a, "label") else { return self.fail("yayla.new needs label") };
+                let id = match self.yayla.add(label) { Ok(id) => id, Err(e) => return self.fail(e) };
+                if Self::focus(a).unwrap_or(true) {
+                    self.yayla.select(&id);
+                    self.pick_yayla_space();
+                }
+                self.save_yayla();
+                self.answer(Ok(json!({ "yayla": id })));
+            }
+            "yayla.select" => {
+                let target = Self::owned(a, "id").or_else(|| {
+                    let i = a.get("index").and_then(Value::as_u64)? as usize;
+                    self.yayla.yaylas().get(i.checked_sub(1)?).map(|y| y.id.clone())
+                });
+                let Some(id) = target.filter(|id| self.yayla.get(id).is_some()) else { return self.fail("no such yayla") };
+                if self.yayla.select(&id) {
+                    self.pick_yayla_space();
+                    self.save_yayla();
+                }
+            }
+            "yayla.next" | "yayla.prev" => {
+                if self.yayla.step(if name == "yayla.next" { 1 } else { -1 }) {
+                    self.pick_yayla_space();
+                    self.save_yayla();
+                }
+            }
+            "yayla.edit" => {
+                let id = Self::owned(a, "id").unwrap_or_else(|| self.yayla.current_id().to_owned());
+                let text = |k: &str| a.get(k).and_then(Value::as_str).map(str::to_owned);
+                let (label, short, local) = (text("label"), text("short"), a.get("local").and_then(Value::as_bool));
+                let color = match a.get("color") { None => None, Some(Value::Null) => Some(None), Some(v) => Some(v.as_str().map(str::to_owned)) };
+                let r = self.yayla.edit(&id, |y| {
+                    if let Some(l) = label { y.label = l; }
+                    if let Some(s) = short { y.short = s; }
+                    if let Some(c) = color { y.color = c.filter(|c| !c.is_empty()); }
+                    if let Some(l) = local { y.local = l; }
+                });
+                if let Err(e) = r { return self.fail(e); }
+                self.pick_yayla_space_if_hidden();
+                self.save_yayla();
+            }
+            "yayla.remove" => {
+                let Some(id) = Self::owned(a, "id") else { return self.fail("yayla.remove needs id") };
+                if let Err(e) = self.yayla.remove(&id) { return self.fail(e); }
+                self.yayla_last.remove(&id);
+                self.pick_yayla_space_if_hidden();
+                self.save_yayla();
+            }
+            "yayla.machine" => {
+                let id = Self::owned(a, "id").unwrap_or_else(|| self.yayla.current_id().to_owned());
+                let (Some(machine), Some(shown)) = (Self::arg(a, "machine"), a.get("shown").and_then(Value::as_bool)) else {
+                    return self.fail("yayla.machine needs machine and shown");
+                };
+                if let Err(e) = self.yayla.set_machine(&id, machine, shown) { return self.fail(e); }
+                self.pick_yayla_space_if_hidden();
+                self.save_yayla();
+            }
+            "space.yayla" => {
+                let Some(id) = Self::owned(a, "id").or_else(|| self.model.active.clone()) else { return self.fail("no space to move") };
+                let Some(to) = Self::owned(a, "yayla").filter(|y| self.yayla.get(y).is_some()) else { return self.fail("space.yayla needs an existing yayla") };
+                let Some(space) = self.model.space_mut(&id) else { return self.fail(format!("no space {id:?}")) };
+                self.yayla.tag(space, &to);
+                self.pick_yayla_space_if_hidden();
             }
             // ---- tabs
             "tab.new" => {

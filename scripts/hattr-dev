@@ -2,6 +2,7 @@
 # HATTR: run the debug build fully isolated from the installed Herdr.app and
 # its core: own app home, own core session and state, own app id.
 #   scripts/hattr-dev            build and open the window
+#   scripts/hattr-dev restart    rebuild and reopen the window (terminals live on)
 #   scripts/hattr-dev status     ask the running dev window for its status
 #   scripts/hattr-dev hc <args>  hc against the dev core
 #   scripts/hattr-dev down       quit the dev window, stop the dev core, delete its state
@@ -20,6 +21,12 @@ case ${1:-up} in
     echo $! >"$root/pid"
     echo "HATTR dev up (pid $(cat "$root/pid"), log $root/app.log)"
     ;;
+  restart)
+    [[ -f $root/pid ]] && kill "$(cat "$root/pid")" 2>/dev/null || true
+    sleep 1
+    exec "$0" up
+    ;;
+  do | ls | shot) exec "$bin" "$@" ;;
   status) exec "$bin" status ;;
   hc) shift; exec hc "$@" ;;
   down)
@@ -28,5 +35,5 @@ case ${1:-up} in
     rm -rf "$root"
     echo "HATTR dev is gone"
     ;;
-  *) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
