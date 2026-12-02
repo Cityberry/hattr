@@ -93,3 +93,17 @@ install:
 [windows]
 install:
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/install-windows.ps1
+
+# --- HATTR fork recipes ---
+# Isolated debug window (own home, core session, app id). `scripts/hattr-dev down` cleans up.
+hattr-dev *args:
+    scripts/hattr-dev {{args}}
+
+# Install ~/Applications/HATTR.app beside Herdr.app (never over it).
+hattr-install:
+    scripts/install-hattr-macos
+
+# Rebase the fork onto upstream herdr-app
+upstream-sync:
+    git fetch upstream
+    git rebase upstream/master
