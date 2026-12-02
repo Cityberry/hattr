@@ -169,6 +169,8 @@ export interface YaylaInfo {
   short: string;
   /** `#rrggbb`. */
   color: string | null;
+  /** `lucide:<name>` (mods/yayla/icons/<name>.svg) or an emoji, or null. */
+  icon: string | null;
   /** Whether this computer's spaces show. */
   local: boolean;
   /** Machines (`hc machine ls` names) whose spaces show. */

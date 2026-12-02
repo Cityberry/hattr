@@ -785,8 +785,8 @@ The main ones:
   With no `argv`, the target core chooses that machine's default shell (PowerShell 7 when available on Windows).
 - Yaylas (HATTR): groups of spaces and machines; a screen shows one yayla, and
   space lists, numbers and `space.next`/`space.prev` count only its spaces.
-  `yayla.list`, `yayla.new {name?, focus?}`, `yayla.select {index | id}`,
-  `yayla.next`, `yayla.prev`, `yayla.edit {id?, name?, short?, color?, local?}`,
+  `yayla.list`, `yayla.new {name?, color?, icon?, focus?}` (at most 10, names up to 10 characters), `yayla.select {index | id}`,
+  `yayla.next`, `yayla.prev`, `yayla.edit {id?, name?, short?, color?, icon?, local?}`,
   `yayla.remove {id}` (its spaces go to the default yayla), `yayla.machine {id?,
   machine, shown}`, `space.yayla {id?, yayla}`. A new space joins the shown yayla.
   Mods read `yaylas()`; the `yayla` mod is the rail on the right (`cmd-ctrl-1..9`).

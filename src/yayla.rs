@@ -20,8 +20,8 @@ use std::path::{Path, PathBuf};
 /// The space document field that names its yayla.
 pub const SPACE_FIELD: &str = "yayla";
 const VERSION: u32 = 1;
-pub const MAX_YAYLAS: usize = 32;
-const MAX_LABEL_CHARS: usize = 48;
+pub const MAX_YAYLAS: usize = 10;
+pub const MAX_LABEL_CHARS: usize = 10;
 const MAX_SHORT_CHARS: usize = 3;
 const DEFAULT_LABEL: &str = "Ana";
 /// Strong colors that read under white letters in light and dark themes. A new
@@ -39,6 +39,9 @@ pub struct Yayla {
     /// Accent `#rrggbb`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// `lucide:<name>` (an icon shipped in mods/yayla/icons) or an emoji.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
     /// Whether spaces on this Mac show.
     #[serde(default = "yes")]
     pub local: bool,
@@ -58,6 +61,7 @@ impl Yayla {
             label: label.trim().to_owned(),
             short: short_from_label(label),
             color: None,
+            icon: None,
             local: true,
             machines: BTreeSet::new(),
         }
@@ -88,6 +92,9 @@ impl Yayla {
         }
         if let Some(color) = &self.color {
             parse_color(color)?;
+        }
+        if let Some(icon) = &self.icon {
+            check_icon(icon)?;
         }
         Ok(())
     }
@@ -291,7 +298,7 @@ impl Book {
                 .enumerate()
                 .map(|(i, (y, n))| {
                     serde_json::json!({
-                        "id": y.id, "index": i + 1, "name": y.label, "short": y.short, "color": y.color,
+                        "id": y.id, "index": i + 1, "name": y.label, "short": y.short, "color": y.color, "icon": y.icon,
                         "local": y.local, "machines": y.machines, "spaces": n,
                         "current": y.id == self.current, "default": y.id == self.default,
                     })
@@ -464,6 +471,19 @@ fn short_from_label(label: &str) -> String {
     if short.is_empty() { "?".into() } else { short }
 }
 
+/// `lucide:<name>` with a plain file name, or a short emoji/text (1 to 8 chars).
+pub fn check_icon(icon: &str) -> Result<(), String> {
+    if let Some(name) = icon.strip_prefix("lucide:") {
+        let plain = !name.is_empty() && name.len() <= 32 && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+        return if plain { Ok(()) } else { Err(format!("no icon {icon:?}")) };
+    }
+    let n = icon.chars().count();
+    if n == 0 || n > 8 || icon.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err("a yayla icon is lucide:<name> or one emoji".into());
+    }
+    Ok(())
+}
+
 pub fn parse_color(color: &str) -> Result<(u8, u8, u8), String> {
     let hex = color
         .strip_prefix('#')
@@ -632,10 +652,26 @@ mod tests {
         book.edit(&ids[0], |y| y.color = None).unwrap();
         assert!(book.fill_colors());
         assert!(book.yaylas().iter().all(|y| y.color.is_some()));
-        for _ in 0..PALETTE.len() {
+        while book.yaylas().len() < MAX_YAYLAS {
             book.add("more").unwrap();
         }
-        assert!(book.yaylas().iter().all(|y| parse_color(y.color.as_deref().unwrap()).is_ok()));
+        assert!(book.add("one more").is_err());
+        let colors: BTreeSet<String> = book.yaylas().iter().map(|y| y.color.clone().unwrap()).collect();
+        assert_eq!(colors.len(), MAX_YAYLAS, "ten yaylas, ten colors");
+    }
+
+    #[test]
+    fn names_and_icons_have_limits() {
+        let mut book = Book::initial([]);
+        assert!(book.add("Tam10Harf!").is_ok());
+        assert!(book.add("OnBirHarfli").is_err());
+        let id = book.current().id.clone();
+        for ok in ["lucide:rocket", "🚀", "🧑‍💻"] {
+            assert!(book.edit(&id, |y| y.icon = Some(ok.into())).is_ok(), "{ok}");
+        }
+        for bad in ["lucide:../x", "lucide:", "two words", "123456789"] {
+            assert!(book.edit(&id, |y| y.icon = Some(bad.into())).is_err(), "{bad}");
+        }
     }
 
     #[test]
