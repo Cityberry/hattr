@@ -444,7 +444,10 @@
         "px": 3
       },
       "content": {
-        "mod": "yayla"
+        "mod": "yayla",
+        "props": {
+          "part": "edge"
+        }
       }
     }
   ]

@@ -2208,29 +2208,7 @@ impl AppWindow {
         let machines = self.documents.iter().map(|(name, slot)| json!({
             "name": (!name.is_empty()).then_some(name), "layout": slot.layout(),
         })).collect();
-        // HATTR: the rail's list, with each yayla's agents that need the person
-        // (blocked) or finished unseen (done), so other yaylas show badges.
-        let mut alerts: HashMap<&str, (usize, usize)> = HashMap::new();
-        for p in &m.spaces {
-            let entry = alerts.entry(self.yayla.yayla_of(p)).or_default();
-            for c in &p.tabs {
-                for a in model::addresses(&c.root) {
-                    match m.status(&a).as_deref() {
-                        Some("blocked") => entry.0 += 1,
-                        Some("done") => entry.1 += 1,
-                        _ => {}
-                    }
-                }
-            }
-        }
-        let mut yaylas = self.yayla.to_json(&m.spaces);
-        if let Some(list) = yaylas.as_array_mut() {
-            for y in list {
-                let (blocked, done) = y["id"].as_str().and_then(|id| alerts.get(id)).copied().unwrap_or_default();
-                y["blocked"] = json!(blocked);
-                y["done"] = json!(done);
-            }
-        }
+        let yaylas = self.yayla_json();
         let mut changed = mods::publish_yaylas(yaylas);
         changed |= mods::publish_machines(Value::Array(machines));
         changed |= mods::publish_spaces(Value::Array(spaces));
@@ -2639,7 +2617,10 @@ impl AppWindow {
         let home = self.root_agent(addr);
         let place = self.model.pane_of(&home).and_then(|pane| {
             let (p, c) = (self.model.space_of(&pane)?, self.model.tab_of(&pane)?);
-            Some(format!("{} / {}", self.model.space_name(p, &self::home()), Model::tab_name(p, c)))
+            // HATTR: which yayla it came from, when there's more than one.
+            let yayla = (self.yayla.yaylas().len() > 1).then(|| self.yayla.get(self.yayla.yayla_of(p))).flatten()
+                .map(|y| format!("{} \u{203a} ", y.label)).unwrap_or_default();
+            Some(format!("{yayla}{} / {}", self.model.space_name(p, &self::home()), Model::tab_name(p, c)))
         });
         let (title, level) = match alert {
             model::Alert::Blocked => (format!("{name} needs you"), "error"),
@@ -3267,6 +3248,34 @@ impl AppWindow {
 
     // ---- HATTR: yayla helpers
 
+    /// HATTR: the yayla list, with each yayla's agents that need the person
+    /// (blocked) or finished unseen (done), so other yaylas show badges.
+    fn yayla_json(&self) -> Value {
+        let m = &self.model;
+        let mut alerts: HashMap<&str, (usize, usize)> = HashMap::new();
+        for p in &m.spaces {
+            let entry = alerts.entry(self.yayla.yayla_of(p)).or_default();
+            for c in &p.tabs {
+                for a in model::addresses(&c.root) {
+                    match m.status(&a) {
+                        Some("blocked") => entry.0 += 1,
+                        Some("done") => entry.1 += 1,
+                        _ => {}
+                    }
+                }
+            }
+        }
+        let mut yaylas = self.yayla.to_json(&m.spaces);
+        if let Some(list) = yaylas.as_array_mut() {
+            for y in list {
+                let (blocked, done) = y["id"].as_str().and_then(|id| alerts.get(id)).copied().unwrap_or_default();
+                y["blocked"] = json!(blocked);
+                y["done"] = json!(done);
+            }
+        }
+        yaylas
+    }
+
     fn save_yayla(&self) {
         if let Err(e) = self.yayla.save() {
             tracing::warn!("cannot save yayla.json: {e}");
@@ -3408,8 +3417,7 @@ impl AppWindow {
             if self.overlays.iter().any(|o| o.id == "rename") {
                 self.close_overlay("rename", window, cx);
             } else {
-                let spec = json!({ "mod": "prompt", "kind": "dialog", "width": 380,
-                    "props": { "title": "new yayla", "value": "", "hint": "e.g. Project 1, Personal, Local", "command": { "name": "yayla.new", "args": {} } } });
+                let spec = json!({ "mod": "yayla", "kind": "dialog", "width": 440, "props": { "part": "dialog" } });
                 self.open_overlay("rename".into(), spec, window, cx);
             }
             return json!({ "asked": "name" });
@@ -3543,12 +3551,23 @@ impl AppWindow {
             }
             // ---- HATTR: yaylas
             "yayla.list" => {
-                let list = self.yayla.to_json(&self.model.spaces);
+                let list = self.yayla_json();
                 self.answer(Ok(list));
             }
             "yayla.new" => {
                 let Some(label) = Self::arg(a, "name") else { return self.fail("yayla.new needs name") };
                 let id = match self.yayla.add(label) { Ok(id) => id, Err(e) => return self.fail(e) };
+                let color = a.get("color").and_then(Value::as_str).filter(|c| !c.is_empty()).map(str::to_owned);
+                let icon = a.get("icon").and_then(Value::as_str).filter(|c| !c.is_empty()).map(str::to_owned);
+                if color.is_some() || icon.is_some() {
+                    if let Err(e) = self.yayla.edit(&id, |y| {
+                        if color.is_some() { y.color = color; }
+                        y.icon = icon;
+                    }) {
+                        let _ = self.yayla.remove(&id);
+                        return self.fail(e);
+                    }
+                }
                 if Self::focus(a).unwrap_or(true) {
                     self.yayla.select(&id);
                     self.pick_yayla_space();
@@ -3578,10 +3597,12 @@ impl AppWindow {
                 let text = |k: &str| a.get(k).and_then(Value::as_str).map(str::to_owned);
                 let (label, short, local) = (text("name"), text("short"), a.get("local").and_then(Value::as_bool));
                 let color = match a.get("color") { None => None, Some(Value::Null) => Some(None), Some(v) => Some(v.as_str().map(str::to_owned)) };
+                let icon = match a.get("icon") { None => None, Some(Value::Null) => Some(None), Some(v) => Some(v.as_str().map(str::to_owned)) };
                 let r = self.yayla.edit(&id, |y| {
                     if let Some(l) = label { y.label = l; }
                     if let Some(s) = short { y.short = s; }
                     if let Some(c) = color { y.color = c.filter(|c| !c.is_empty()); }
+                    if let Some(i) = icon { y.icon = i.filter(|i| !i.is_empty()); }
                     if let Some(l) = local { y.local = l; }
                 });
                 if let Err(e) = r { return self.fail(e); }

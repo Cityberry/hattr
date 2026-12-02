@@ -1,1 +1,1 @@
-{ "place": "none" }
+{ "place": "none", "title": "Yayla", "overlay": { "kind": "dialog", "width": 440, "props": { "part": "dialog" } } }
