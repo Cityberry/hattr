@@ -41,6 +41,8 @@ mod vt;
 mod win32_keys;
 mod window;
 mod wsl;
+#[allow(dead_code)] // HATTR: wired into the window in faz 2
+mod yayla;
 
 use gpui::*;
 
