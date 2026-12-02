@@ -76,10 +76,9 @@ export default class Yayla extends View {
     });
   }
 
-  // After yayla.new the new yayla is the shown one, so no id means it.
   saveMachines(id) {
     const before = this.list.find(y => y.id === id);
-    const at = id ? { id } : {};
+    const at = { id };
     if ((before?.local ?? true) !== this.local) run("yayla.edit", { ...at, local: this.local });
     for (const m of this.machines ?? []) {
       const was = before?.machines.includes(m) ?? false;
@@ -135,9 +134,14 @@ export default class Yayla extends View {
     if (!this.id && yaylas().length >= 10) { this.error = "At most 10 yaylas: remove one first"; return; }
     const p = props();
     closeOverlay(p.overlay);
-    if (this.id) run("yayla.edit", { id: this.id, name, color: this.color, icon: this.icon ?? null });
-    else run("yayla.new", { name, color: this.color, icon: this.icon });
-    this.saveMachines(this.id);
+    if (this.id) {
+      run("yayla.edit", { id: this.id, name, color: this.color, icon: this.icon ?? null });
+      this.saveMachines(this.id);
+    } else {
+      // One command: a failed new yayla leaves nothing half-applied elsewhere.
+      run("yayla.new", { name, color: this.color, icon: this.icon, local: this.local,
+        machines: [...this.picked], picked: [...this.spaces] });
+    }
   }
 
   // Asks first: the button turns into a question with Keep / Remove.

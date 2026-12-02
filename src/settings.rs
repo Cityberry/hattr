@@ -750,6 +750,30 @@ pub fn load_person_in(yayla: Option<&str>) -> Result<Person, String> {
     parse_person(&merge_person(&text, own.1.as_str()).map_err(|e| format!("yaylas/{}.json: {e}", own.0))?)
 }
 
+/// Applies a change to the keys a yayla sets for itself (none: nothing to do).
+pub fn change_yayla_person(id: &str, change: &dyn Fn(&mut Person)) -> Result<(), String> {
+    let path = yayla_path(id);
+    let Ok(text) = std::fs::read_to_string(&path) else { return Ok(()) };
+    let mut own: serde_json::Map<String, serde_json::Value> = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    if own.is_empty() {
+        return Ok(());
+    }
+    let mut person = load_person_in(Some(id))?;
+    change(&mut person);
+    let after = serde_json::to_value(&person).map_err(|e| e.to_string())?;
+    let mut changed = false;
+    for (k, v) in own.iter_mut() {
+        if let Some(new) = after.get(k).filter(|new| *new != v) {
+            *v = new.clone();
+            changed = true;
+        }
+    }
+    if changed {
+        crate::persist::write_atomic(&path, serde_json::to_string_pretty(&own).map_err(|e| e.to_string())? + "\n").map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 fn merge_person(global: &str, own: &str) -> Result<String, String> {
     let own: serde_json::Map<String, serde_json::Value> = serde_json::from_str(own).map_err(|e| e.to_string())?;
     let mut base: serde_json::Map<String, serde_json::Value> = serde_json::from_str(global).map_err(|e| e.to_string())?;

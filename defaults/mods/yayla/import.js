@@ -44,12 +44,21 @@ export class Importer {
 
   async load() {
     try {
+      // This app must have its own core session: in Herdr's, importing would
+      // write into Herdr.
+      const own = (await sh('printf %s "$HC_SESSION"')).stdout ?? "";
+      if (!own || own === FROM) {
+        this.state = "failed";
+        this.error = `This app runs on Herdr's core session (${own || "default"}): open HATTR from its app or \`hattr-app\`, then import.`;
+        this.notify();
+        return;
+      }
       const [theirs, ours, herdrSpaces, mine, names] = await Promise.all([
         sh(`${CLEAN} HC_SESSION=${FROM} hc machine ls --json`),
         hc(["machine", "ls", "--json"]),
         docSpaces(FROM),
         docSpaces(null),
-        sh(`env -u HC_SESSION ${CLEAN.slice(4)} "${home()}/Applications/Herdr.app/Contents/MacOS/Herdr" ls`),
+        sh(`env -u HC_SESSION ${CLEAN.slice(4)} ${q(`${home()}/Applications/Herdr.app/Contents/MacOS/Herdr`)} ls`),
       ]);
       const list = r => { try { const d = JSON.parse(r.stdout); return (Array.isArray(d) ? d : d.machines ?? []).filter(m => !m.temporary); } catch { return []; } };
       const have = new Set(list(ours).map(m => m.name));
