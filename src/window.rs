@@ -3429,6 +3429,13 @@ impl AppWindow {
             }
             return json!({ "asked": "name" });
         }
+        // HATTR: import from Herdr is a dialog (mods/yayla/import.js) that
+        // reads Herdr and asks before changing anything.
+        if name == "yayla.import" {
+            let spec = json!({ "mod": "yayla", "kind": "dialog", "width": 460, "props": { "part": "import" } });
+            self.open_overlay("yayla-import".into(), spec, window, cx);
+            return json!({ "asked": "import" });
+        }
         if person && name.ends_with(".rename") && args.get("name").is_none_or(Value::is_null) {
             self.ask_name(name, args, window, cx);
             return json!({ "asked": "name" });

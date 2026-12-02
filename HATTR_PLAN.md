@@ -70,7 +70,8 @@ ilk denemeydi, oradaki kararlar ve `yayla.rs` mantığı buraya taşınır.
 ✅ Taşıma (2026-12-02): `scripts/hattr-import-herdr [--dev] [--by-machine] [--apply]` (varsayılan kuru çalıştırma).
 HATTR.app kuruldu; 3 makine + 3 yerel space taşındı, yaylalar Ana(Mac)/s02/abox/dbox. Uzak space'ler ortak (Herdr ile aynı core).
 Kural: etiketsiz space, Ana o makineyi gösteriyorsa Ana'da; değilse o makineyi açan yaylalarda → uzağa yazmadan dağıtım.
-⬜ Onboarding (HATTR markası + Yayla tanıtımı), ⬜ app içinden "Herdr'dan içe aktar".
+✅ Onboarding: "Welcome to HATTR" + Yayla tanıtımı + "Import from Herdr" butonu.
+✅ App içinden içe aktarma: `yayla.import` komutu → `mods/yayla/import.js` diyaloğu (okur, gösterir, onayla ekler; taşınmışları atlar).
 
 **Tek seferlik taşıma (kullanıcının Mac'i)** ve aynı mantıkla kalıcı "Herdr'dan içe aktar" özelliği:
 - Makineler: gerçek core'dan **salt okuma** `HC_SESSION=default hc machine ls --json`, sonra HATTR core'una
