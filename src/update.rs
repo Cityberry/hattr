@@ -132,6 +132,13 @@ fn checks_core() -> bool {
 pub fn status() -> serde_json::Value {
     serde_json::json!({
         "app": { "version": env!("CARGO_PKG_VERSION"), "ready": ready(), "updates": checks_app().is_some() },
+        // Hattr: built from its repo by scripts/install-hattr-macos, which
+        // stamps the commit and where the repo is (Settings › Updates pulls there).
+        "hattr": {
+            "version": crate::update_notes::HATTR_VERSION,
+            "commit": option_env!("HATTR_COMMIT"),
+            "repo": option_env!("HATTR_REPO"),
+        },
         "notes": crate::update_notes::notes(ready().as_deref()),
         "core": core(),
         "checked": *CHECKED.lock().unwrap(),

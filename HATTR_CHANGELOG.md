@@ -1,0 +1,24 @@
+# Hattr changelog
+
+Hattr's own notes, shown in What's new. Format as Herdr's CHANGELOG.md:
+`## [version] - date`, `<!-- spotlight -->` to open the window once after an
+update, `- **Headline** detail`.
+
+## [0.4.5] - 2026-12-03
+<!-- spotlight -->
+- **The Herdr yayla** It is always there and holds every space no other yayla picked, so no space gets lost. It can't be removed and shows no badge.
+- **One space, one yayla** A yayla shows the spaces you pick into it, from any machine. Choose its machines at the top of its dialog, then tick their spaces below; click a machine's name to fold its list.
+- **A face of its own** A new icon, yaylas over a night sky, and the name Hattr across the app.
+- **Updates from your repo** Settings › Updates checks GitHub for new Hattr commits and new Herdr ones, and builds the new Hattr for you.
+- **Every yayla gets an icon** Like its color, a new yayla starts with an icon no other one uses.
+
+## [0.4.0] - 2026-12-02
+- **Settings per yayla** Look, Keyboard and Alerts can differ in each yayla: pick the yayla at the top of those sections. Machines are shared by all.
+- **Remove asks first** Removing a yayla asks before it goes; nothing in it closes.
+
+## [0.3.5] - 2026-12-02
+- **Import from Herdr** Bring Herdr's machines and spaces over from the Welcome screen. Herdr is only read; remote spaces are shared with it.
+
+## [0.3.0] - 2026-12-02
+- **Yaylas** Separate worlds in one window: each yayla has its own spaces, machines, color and icon. Switch with ⌘⌃1–9 or the names beside Files and Changes.
+- **Red badges** A yayla in the background shows a red count when an agent there needs you.

@@ -28,6 +28,10 @@ pub struct Media {
     pub height: u32,
 }
 
+/// Hattr's own version: its notes (HATTR_CHANGELOG.md) count from it, not
+/// from Herdr's (the base it builds on).
+pub const HATTR_VERSION: &str = "0.4.5";
+
 pub fn parse(text: &str) -> Vec<Note> {
     parse_for_os(text, std::env::consts::OS)
 }
@@ -122,7 +126,7 @@ pub fn started(first_install: bool) {
     let mut launch = LAUNCH.lock().unwrap();
     if launch.is_some() { return; }
     let record = std::fs::read(path("update-notes.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-    let state = Launch::new(record, env!("CARGO_PKG_VERSION"), first_install);
+    let state = Launch::new(record, HATTR_VERSION, first_install);
     save(&state.record);
     *launch = Some(state);
     std::thread::spawn(|| fetch_media(&all()));
@@ -143,14 +147,8 @@ pub fn has(version: &str) -> bool {
 }
 
 fn all() -> Vec<Note> {
-    let mut notes = parse(include_str!("../CHANGELOG.md"));
-    let fetched = FETCHED.lock().unwrap().get_or_insert_with(|| {
-        std::fs::read_to_string(path("update-notes-cache.md")).map(|s| parse(&s)).unwrap_or_default()
-    }).clone();
-    // The running binary's curated notes win over cached copies of its releases.
-    for note in fetched {
-        if !notes.iter().any(|n| n.version == note.version) { notes.push(note); }
-    }
+    // Hattr: its own notes only (Herdr's releases aren't what this app gets).
+    let mut notes = parse(include_str!("../HATTR_CHANGELOG.md"));
     notes.sort_by(|a, b| if crate::update::newer(&a.version, &b.version) { std::cmp::Ordering::Less } else if crate::update::newer(&b.version, &a.version) { std::cmp::Ordering::Greater } else { std::cmp::Ordering::Equal });
     notes
 }
@@ -300,15 +298,11 @@ mod tests {
         }
     }
     #[test]
-    fn cached_notes_are_read_once_and_version_specific() {
-        let previous = FETCHED.lock().unwrap().take();
-        all();
-        assert!(FETCHED.lock().unwrap().is_some());
-        *FETCHED.lock().unwrap() = Some(Vec::new());
+    fn hattr_notes_are_its_own() {
+        // Herdr's fetched releases never show: Hattr reads HATTR_CHANGELOG.md only.
+        let previous = FETCHED.lock().unwrap().replace(parse("## [99.0.0] - 2026-10-30\n- Test release\n"));
         assert!(!has("99.0.0"));
-        *FETCHED.lock().unwrap() = Some(parse("## [99.0.0] - 2026-10-30\n- Test release\n"));
-        assert!(has("99.0.0"));
-        assert!(!has("99.0.1"));
+        assert!(has(HATTR_VERSION), "HATTR_CHANGELOG.md has a section for HATTR_VERSION");
         *FETCHED.lock().unwrap() = previous;
     }
     #[test]

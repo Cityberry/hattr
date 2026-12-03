@@ -7,7 +7,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export ZIG=${ZIG:-$HOME/.local/zig/zig-aarch64-macos-0.16.0/zig}
 export PATH=$(dirname "$ZIG"):$PATH
-cargo +1.95.0 build --release
+# Stamped into the build: Settings › Updates shows the commit and pulls here.
+HATTR_COMMIT=$(git rev-parse --short HEAD) HATTR_REPO=$PWD cargo +1.95.0 build --release
 
 app="$HOME/Applications/Hattr.app"
 # The name was HATTR.app: rename in place (macOS paths ignore case, so go via a temp name).

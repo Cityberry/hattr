@@ -137,6 +137,7 @@ struct Calls {
 fn updates(app: &str, core: &str) -> Value {
     json!({
         "app": {"version":"0.1.0", "updates":app != "source", "ready": (app == "ready").then_some("0.1.1")},
+        "hattr": {"version":"0.4.5", "commit":"abc1234", "repo":"/tmp/hattr-app"},
         "core": {"version":"0.1.5", "ready":(core == "ready").then_some("0.1.6"), "managed":(core == "managed").then_some("homebrew"), "error":(core == "error").then_some("offline"), "updating":core == "updating"},
         "checked":1700000000, "checks":app != "source", "checking":false
     })
@@ -1398,7 +1399,7 @@ fn settings_sections_and_updates(cx: &mut TestAppContext) {
                 .unwrap_or_else(|e| panic!("updates/{app}/{core}: {e:#}"));
             if app == "current" && core == "current" {
                 assert!(
-                    tree.contains("check-app") && tree.contains("check-core"),
+                    tree.contains("st-hattr-check") && tree.contains("check-core"),
                     "both update buttons must exist: {tree}"
                 );
             }
@@ -1420,7 +1421,7 @@ fn settings_sections_and_updates(cx: &mut TestAppContext) {
         let succeeded = !checking && checked.is_some();
         assert_eq!(tree.contains("Up to date"), succeeded, "success requires a completed, successful check: {tree}");
         if !checking && checked.is_none() {
-            assert!(tree.contains("check-app") && tree.contains("check-core"), "failed checks must remain retryable: {tree}");
+            assert!(tree.contains("st-hattr-check") && tree.contains("check-core"), "failed checks must remain retryable: {tree}");
         }
         assert!(tree.contains(if checking { "Checking" } else if succeeded { "Up to date" } else { "Check your connection" }), "check status missing: {tree}");
     }
@@ -1526,7 +1527,8 @@ fn settings_keep_notes_in_the_whats_new_window(cx: &mut TestAppContext) {
     let mut p = props();
     p["section"] = json!("updates");
     let tree = describe(cx, &staged, "frame/settings", true, p, update.clone(), None).unwrap();
-    assert!(tree.contains("st-whats-new") && tree.contains("st-app-update") && tree.contains("st-check-core"));
+    // Hattr: its own updates row (from the repo) instead of Herdr's.
+    assert!(tree.contains("st-whats-new") && tree.contains("st-hattr-check") && tree.contains("st-check-core"));
     assert!(!tree.contains("Newest details") && !tree.contains("Older headline"));
     let mut p = props();
     p["notes"] = notes;
