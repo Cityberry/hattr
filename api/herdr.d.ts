@@ -171,11 +171,11 @@ export interface YaylaInfo {
   color: string | null;
   /** `lucide:<name>` (mods/yayla/icons/<name>.svg) or an emoji, or null. */
   icon: string | null;
-  /** Whether this computer's spaces show. */
+  /** Whether this computer is one it picks spaces from. */
   local: boolean;
-  /** Machines (`hc machine ls` names) whose spaces show. */
+  /** Machines (`hc machine ls` names) it picks spaces from. */
   machines: string[];
-  /** Spaces (ids) picked one by one, from any machine: they show here only. */
+  /** The spaces it shows: a space is in one yayla, else in Herdr. */
   picked: string[];
   /** How many spaces it holds. */
   spaces: number;

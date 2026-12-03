@@ -38,7 +38,10 @@ export default class Yayla extends View {
     this.name = editing?.name ?? "";
     const used = new Set(list.map(y => y.color));
     this.color = editing?.color ?? PALETTE.find(c => !used.has(c)) ?? PALETTE[0];
-    this.icon = editing?.icon ?? null;
+    // Like the color: a new yayla gets an icon no other one uses.
+    const usedIcons = new Set(list.map(y => y.icon));
+    const freeIcons = ICONS.filter(i => !usedIcons.has(`lucide:${i}`));
+    this.icon = editing ? editing.icon ?? null : `lucide:${(freeIcons.length ? freeIcons : ICONS)[Math.floor(Math.random() * (freeIcons.length || ICONS.length))]}`;
     this.error = null;
     this.input = InputState.new({ value: this.name });
     if (this.name) this.input.set_selected_range({ start: 0, end: this.name.length });
@@ -68,6 +71,8 @@ export default class Yayla extends View {
     this.picked = new Set(editing?.machines ?? []);
     // Spaces picked one by one (from any machine): they show only here.
     this.spaces = new Set(editing?.picked ?? []);
+    // Machine groups folded in the space list (click a machine's name).
+    this.folded = new Set();
     this.machines = null;
     cx.spawn(async (cx) => {
       try {
@@ -93,11 +98,17 @@ export default class Yayla extends View {
     }
   }
 
-  // Every space, by machine: picked ones show only in this yayla; a space
-  // its machine already brings here shows so, without a pick.
+  // Whether a machine (null = this Mac) is chosen above: its spaces are
+  // listed to pick. Herdr lists every machine.
+  chosen(machine) {
+    return this.herdr || (machine ? this.picked.has(machine) : this.local);
+  }
+
+  // The chosen machines' spaces, by machine: picked ones show only here.
   spacePicker(t) {
-    const all = yaylaSpaces();
-    if (!all.length) return div().text_size(12).text_color(t.dim).child("No spaces yet.");
+    const all = yaylaSpaces().filter(sp => this.chosen(sp.machine));
+    if (!all.length) return div().text_size(12).text_color(t.dim)
+      .child(this.herdr ? "No spaces yet." : "Choose a machine above to see its spaces.");
     const names = Object.fromEntries(this.list.map(y => [y.id, y]));
     const groups = new Map();
     for (const sp of all) {
@@ -108,27 +119,33 @@ export default class Yayla extends View {
     const row = sp => {
       const on = this.spaces.has(sp.id);
       const elsewhere = (sp.yaylas ?? []).filter(id => id !== this.id).map(id => names[id]).filter(Boolean);
-      const viaMachine = !on && this.id && (sp.yaylas ?? []).includes(this.id);
       return h_flex().id(`ys-${sp.id}`).h(26).px(6).gap(8).items_center().rounded(6).cursor_pointer()
         .hover(s => s.bg(t.hover))
         .on_click((_e, cx) => { on ? this.spaces.delete(sp.id) : this.spaces.add(sp.id); cx.notify(); })
         .child(h_flex().size(14).flex_none().items_center().justify_center().rounded(4).border_1()
           .border_color(on ? this.color : t.input).bg(on ? this.color : t.background)
           .text_size(10).font_bold().text_color("#ffffff").child(on ? "✓" : ""))
-        .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(on || viaMachine ? t.foreground : t.muted).child(sp.name || "(unnamed)"))
-        .when(Boolean(viaMachine), el => el.child(div().text_size(11).text_color(t.dim).child("via machine")))
+        .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(on ? t.foreground : t.muted).child(sp.name || "(unnamed)"))
         .when(!on && elsewhere.length > 0, el => el.child(h_flex().gap(4).items_center()
           .children(elsewhere.slice(0, 2).map(y => h_flex().gap(3).items_center()
             .child(div().size(6).rounded_full().bg(y.color ?? t.dim))
             .child(div().text_size(11).text_color(t.dim).child(y.name))))));
     };
     return div().id("ys-list").max_h(200).overflow_y_scroll().rounded(8).border_1().border_color(t.input).p(4)
-      .child(v_flex().children([...groups].flatMap(([machine, list]) => [
-        h_flex().h(22).px(6).gap(6).items_center()
-          .child(svg(`mods/workspace-chrome/${machine ? "server" : "monitor"}.svg`).size(12).text_color(t.dim))
-          .child(div().text_size(11).text_color(t.dim).child(machine || "This Mac")),
-        ...list.map(row),
-      ])));
+      .child(v_flex().children([...groups].flatMap(([machine, list]) => {
+        const folded = this.folded.has(machine);
+        const count = list.filter(sp => this.spaces.has(sp.id)).length;
+        return [
+          h_flex().id(`ysm-${machine || "local"}`).h(24).px(6).gap(6).items_center().rounded(6).cursor_pointer()
+            .hover(s => s.bg(t.hover))
+            .on_click((_e, cx) => { folded ? this.folded.delete(machine) : this.folded.add(machine); cx.notify(); })
+            .child(svg(`mods/workspace-chrome/${folded ? "chevron-right" : "chevron-down"}.svg`).size(11).text_color(t.dim))
+            .child(svg(`mods/workspace-chrome/${machine ? "server" : "monitor"}.svg`).size(12).text_color(t.dim))
+            .child(div().flex_1().text_size(11).font_medium().text_color(t.muted).child(machine || "This Mac"))
+            .child(div().text_size(11).text_color(t.dim).child(`${count}/${list.length}`)),
+          ...(folded ? [] : list.map(row)),
+        ];
+      })));
   }
 
   save() {
@@ -139,6 +156,8 @@ export default class Yayla extends View {
       return;
     }
     if (!this.id && yaylas().length >= 10) { this.error = "At most 10 yaylas: remove one first"; return; }
+    // Picks only come from the machines chosen above.
+    for (const sp of yaylaSpaces()) if (!this.chosen(sp.machine)) this.spaces.delete(sp.id);
     const p = props();
     closeOverlay(p.overlay);
     if (this.id) {
@@ -210,7 +229,7 @@ export default class Yayla extends View {
         .when(Boolean(this.error), el => el.child(div().pt(6).text_size(11.5).text_color(t.blocked).child(this.error))))
       .child(label("Color"))
       .child(h_flex().gap(4).flex_wrap().children(PALETTE.map(swatch)))
-      .when(!this.herdr, el => el.child(label("Machines it shows")))
+      .when(!this.herdr, el => el.child(label("Machines (pick their spaces below)")))
       .when(!this.herdr, el => el.child(h_flex().gap(6).flex_wrap().children([[null, "This Mac", "monitor"], ...(this.machines ?? []).map(m => [m, m, "server"])].map(([m, text, icon]) => {
         const on = m === null ? this.local : this.picked.has(m);
         return h_flex().id(`ym-${m ?? "local"}`).h(28).px(10).gap(6).items_center().rounded(7).cursor_pointer()
@@ -225,7 +244,7 @@ export default class Yayla extends View {
           .child(svg(`mods/workspace-chrome/${icon}.svg`).size(13).text_color(on ? this.color : t.dim))
           .child(text);
       }))))
-      .child(label("Spaces picked one by one (from any machine; they show only here)"))
+      .child(label(this.herdr ? "Spaces kept in Herdr (the ones no other yayla picked show here too)" : "Spaces it shows (each space is in one yayla)"))
       .child(this.spacePicker(t))
       .child(label("Icon"))
       .child(h_flex().gap(2).flex_wrap().children(ICONS.map(iconCell)))

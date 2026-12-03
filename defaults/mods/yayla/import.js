@@ -94,7 +94,7 @@ export class Importer {
       for (let i = 2; names.has(label.toLowerCase()); i++) label = cut(10 - String(i).length) + i;
       names.add(label.toLowerCase());
       count++;
-      run("yayla.new", { name: label, local: false, machines: [m.name], focus: false });
+      run("yayla.new", { name: label, local: false, machines: [m.name], take: [m.name], focus: false });
       this.log.push(`+ yayla ${label}`);
     }
   }
