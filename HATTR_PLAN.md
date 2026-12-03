@@ -135,9 +135,17 @@ Kararlar:
   devrediyor → 3 dk/152 MB akışta Free planın 10 ms CPU sınırına takılmadı.
   RTT ~130-150 ms, ~0.5 MB/s (iki uç aynı Mac, ev bağlantısından iki kez geçiyor),
   200 sn sessiz bağlantı açık kaldı. Test kaynakları silindi.
+- **5a ✅ (2026-12-03):** `crates/hattr-tunnel` → `hattr-gate` (sunucu, 127.0.0.1) +
+  `hattr-link` (Mac, `--via`) + `relay/` Worker. Noise IK uçtan uca, `.hattr` dosya
+  (scrypt + ChaCha20-Poly1305) + parola, `revoke` anında. Gerçek CF üzerinden
+  (Free hesap) uçtan uca denendi: dev Hattr'da makine "connected", 5 MB ~6 sn.
+  Elle kurulum adımları: `crates/hattr-tunnel/README.md`. Test kaynakları silindi.
 Adımlar: 5a-0 Workers VPC + WebSocket denemesi → 5a gate + istemci (CF yolu)
 → 5b desktop onboarding (core seçimi, dosya içe aktarma, core tespiti)
-→ 5c sunucu kurulum betiği (curl | sh, cloudflared + gate, dosya üretir)
+→ 5c tek komut kurulum: Mac'te `wrangler login` (tek yetki adımı) → betik tunnel +
+  VPC service + relay'i kurar, token'ı alır; sunucuya ssh/kopya ile cloudflared +
+  hattr-gate (root'suz, systemd --user) kurar, pair eder, `.hattr` + parolayı verir.
+  Linux için hazır hattr-gate binary'leri (GitHub release).
 → 5d mevcut VPN'e peer olarak katılma.
 İş modeli (ayrı konu, en son): ücretsiz = kendi CF hesabın; ayda $5 = biz
 alt alan adı + VPS + yönetilen tünel veririz.
