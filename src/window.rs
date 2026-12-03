@@ -4188,6 +4188,10 @@ impl AppWindow {
                 let Some(f) = self.view_mod(name) else { return self.fail(format!("no mod folder {name:?}")) };
                 let mut spec = mod_overlay(&f.dir);
                 spec["mod"] = json!(name);
+                // HATTR: props for the mod (machine-add's tab, say).
+                if let Some(props) = a.get("props").filter(|p| p.is_object()) {
+                    spec["props"] = props.clone();
+                }
                 // One popup per mod: running mod.open again toggles it, like app.settings.
                 let id = format!("mod-{name}");
                 if self.overlays.iter().any(|o| o.id == id) {

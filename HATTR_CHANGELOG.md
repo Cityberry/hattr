@@ -4,8 +4,13 @@ Hattr's own notes, shown in What's new. Format as Herdr's CHANGELOG.md:
 `## [version] - date`, `<!-- spotlight -->` to open the window once after an
 update, `- **Headline** detail`.
 
-## [0.4.5] - 2026-12-03
+## [0.5.0] - 2026-12-03
 <!-- spotlight -->
+- **Servers with no open port** Add a machine › Set up a server: Hattr sets the server up through your own Cloudflare account (free, no domain) and reaches it with nothing on it open to the internet, not even ssh afterwards.
+- **Add from a .hattr file** A server set up this way gives a file and a passphrase; add it on any Mac with Add a machine › From a .hattr file.
+- **Which core** Settings › Machines shows how each machine is reached: over ssh, or as a Hattr core through Cloudflare.
+
+## [0.4.5] - 2026-12-03
 - **The Herdr yayla** It is always there and holds every space no other yayla picked, so no space gets lost. It can't be removed and shows no badge.
 - **One space, one yayla** A yayla shows the spaces you pick into it, from any machine. Choose its machines at the top of its dialog, then tick their spaces below; click a machine's name to fold its list.
 - **A face of its own** A new icon, yaylas over a night sky, and the name Hattr across the app.

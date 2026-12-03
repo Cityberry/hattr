@@ -844,6 +844,12 @@ export default class Settings extends View {
     return false;
   }
 
+  // HATTR: how a machine is reached; through a hattr-gate is a Hattr core.
+  reach(m) {
+    const link = /(^|\/|\s)hattr-link\s+(\S+)\s*$/.exec(m.target ?? "");
+    return link ? `Hattr core · Cloudflare (${link[2]})` : m.via ? `via ${m.target}` : `ssh ${m.target ?? ""}`;
+  }
+
   machineRow(t, m, localVersion) {
     const busy = this.machineBusy[m.name];
     const edit = this.machineEdit?.machine === m.name ? this.machineEdit : null;
@@ -872,7 +878,7 @@ export default class Settings extends View {
         .child(div().w(7).h(7).flex_none().rounded(4).bg(color))
         .child(v_flex().flex_grow(1).flex_basis(130).min_w(0).gap(3)
           .child(div().text_size(13.5).text_color(t.foreground).child(m.name))
-          .child(div().text_size(12).line_height("17px").text_color(t.muted).child(`${m.target ?? ""} · ${state} · ${m.version ? `hc ${m.version}` : "hc version unknown"}`)))
+          .child(div().text_size(12).line_height("17px").text_color(t.muted).child(`${this.reach(m)} · ${state} · ${m.version ? `hc ${m.version}` : "hc version unknown"}`)))
         .when(m.keeps_running_after_logout === false, el => el.child(div().id(`st-m-logout-${m.name}`)
           .text_color(t.blocked).cursor_pointer().tooltip("Agents stop when you disconnect. Click for the fix.")
           .on_click(() => run("mod.open", { name: "machine-add" })).child("⚠")))
@@ -1024,7 +1030,7 @@ export default class Settings extends View {
       .when(Boolean(this.machineError), (el) => el.child(div().text_size(12).text_color(t.blocked).child(this.machineError)))
       .when(Boolean(this.machineNotice), (el) => el.child(div().text_size(12).text_color(t.ansi2).child(this.machineNotice)))
       .child(h_flex().child(this.button(t, "st-m-add", "Add a machine", () => run("mod.open", { name: "machine-add" }))));
-    return this.group(t, "Machines", [...rows, footer], "Your computers, reached over ssh. Their terminals keep running when you disconnect.");
+    return this.group(t, "Machines", [...rows, footer], "Your computers, reached over ssh or through Cloudflare (Hattr core: no open port). Their terminals keep running when you disconnect.");
   }
 
   // Alerts ---------------------------------------------------------------

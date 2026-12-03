@@ -10,12 +10,12 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 root=/var/tmp/hattr-dev
 bin=$here/target/debug/herdr-app
-export HC_SESSION=hattr-dev HERDR_APP_HOME=$root/home HERDR_APP_ID=hattr-dev XDG_STATE_HOME=$root/state
+export HC_SESSION=hattr-dev HERDR_APP_HOME=$root/home HERDR_APP_ID=hattr-dev XDG_STATE_HOME=$root/state HATTR_LINK_HOME=$root/link
 export ZIG=${ZIG:-$HOME/.local/zig/zig-aarch64-macos-0.16.0/zig}
 export PATH=$(dirname "$ZIG"):$PATH
 case ${1:-up} in
   up)
-    (cd "$here" && cargo +1.95.0 build)
+    (cd "$here" && HATTR_REPO=$here cargo +1.95.0 build && cargo +1.95.0 build -q --release -p hattr-tunnel --bin hattr-link)
     mkdir -p "$HERDR_APP_HOME"
     nohup "$bin" >"$root/app.log" 2>&1 </dev/null &
     echo $! >"$root/pid"

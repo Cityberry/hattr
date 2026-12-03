@@ -388,7 +388,20 @@ export default class Welcome extends View {
               .child("Add a machine"),
           ),
       )
+      .child(this.serverKinds(t))
       .child(this.para(t, "Not now? Add machine is in the machine menu at the bottom of the sidebar."));
+  }
+
+  // HATTR: the two ways to reach a server: ssh (Herdr core), or through
+  // your Cloudflare with no open port on it (Hattr core: herdr-core + hattr-gate).
+  serverKinds(t) {
+    const open = (mode) => () => run("mod.open", { name: "machine-add", props: { mode } });
+    return v_flex().gap(10).p(16).rounded(12).border_1().border_color(t.border).bg(t.raised)
+      .child(div().text_size(13.5).font_semibold().text_color(t.foreground).child("Keep your servers closed?"))
+      .child(this.para(t, "Over ssh is Herdr's way: ssh stays open on the server. With a Hattr core, Hattr reaches the server through your own Cloudflare account (free, no domain) and nothing on it is open to the internet."))
+      .child(h_flex().gap(8).flex_wrap()
+        .child(this.button(t, "w-cf-file", "I have a .hattr file", false, open("file")))
+        .child(this.button(t, "w-cf-server", "Set up a server", false, open("server"), "arrow-right")));
   }
 
   panelCard(t, p) {
