@@ -1,25 +1,33 @@
-# Contributing
+# Contributing to Hattr
 
-Herdr is built to be changed by your agent. If what you want can be done with a mod or a layout, build it, there is no need to wait for us.
+Hattr is Herdr with yaylas and more on top. Issues and pull requests are
+welcome here.
 
-Issues that ask for a custom mod, or for a feature a mod can already do, get closed.
+**Report Hattr problems here, never to Herdr.** If a bug is also in Herdr
+itself, say so in the issue; we decide together whether it goes upstream.
 
-The same goes for pull requests: the layouts and mods Herdr ships take fixes only. Build the features you want as your own mod.
+## Issues
 
-Please open an issue for:
-- bugs in Herdr itself or in the layouts and mods it ships with;
-- things a mod cannot do yet (a missing API, an event, a setting).
+Open one for bugs, for ideas about yaylas, machines and the coming tunnel,
+guest and mobile work, or for anything that feels off. Screenshots help. In
+the app, Settings › Send feedback opens an issue with your text.
 
-Show what you built in [Discord](https://discord.gg/PsgRfzmUDg) or share it as a layout ([GitHub topic `herdr-layout`](https://github.com/topics/herdr-layout), see [herdr.dev/layouts](https://herdr.dev/layouts)).
+## Pull requests
 
-## Code contributions
+- Discuss bigger changes in an issue first. Keep PRs small and focused.
+- Keep the change to Herdr's files small and mark it with a `HATTR:` note, so
+  bringing in new Herdr versions stays easy. New Hattr code goes in its own
+  files where it can (`src/yayla.rs`, `defaults/mods/yayla/`).
+- Never touch a running Herdr or its herdr-core while testing: use
+  `scripts/hattr-dev up | shot | do | down`, which runs fully isolated.
+- Run `cargo +1.95.0 test` and
+  `bun test scripts/api-lock.test.ts scripts/default-layout-storage.test.ts scripts/tabs.test.ts`.
+- The mod API (`defaults/herdr.d.ts`) is locked in `api/`: change both files
+  and the kitchen-sink fixture together.
+- When dependencies change, run `bun scripts/notices.ts` (licenses).
 
-Discuss bigger changes in an issue first. Keep PRs small and focused.
+By sending a pull request you agree it is licensed under Apache-2.0, like the
+rest of the project.
 
-See [build from source](README.md#build-from-source) for setup. Run `just build` and `just check` (or `cargo test --locked`). On Linux, test UI changes with `scripts/sandbox up`, `scripts/sandbox shot` and `scripts/sandbox down`; it uses its own app home, core and display. Don't test against someone else's running app or core.
-
-Keep OS-specific code only where the OS really differs. Keep small quirks near their use; put larger differences behind one small module per concern. Test Windows and macOS changes on those systems.
-
-The mod API (`gpui-kit.d.ts` and `defaults/herdr.d.ts`) is locked in `api/` and `api/released/`. After adding to it, run `just api-update` so the additions appear in your PR diff; breaking changes fail CI and need Can's OK (`just api-bless`).
-
-When dependencies or bundled assets change, update their licenses and run `just notices`. See [licenses](licenses/README.md).
+Herdr's own contributing guide is in its repo:
+https://github.com/herdrdev/herdr-app/blob/master/CONTRIBUTING.md

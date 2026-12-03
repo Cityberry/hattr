@@ -1113,7 +1113,7 @@ export default class Settings extends View {
       cx.notify();
       cx.spawn(async (cx) => {
         try {
-          const r = await shell(`git fetch -q origin && git fetch -q upstream; echo "$(git rev-list --count ${h.commit}..origin/hattr/main) $(git rev-list --count ${h.commit}..upstream/master 2>/dev/null || echo 0)"`);
+          const r = await shell(`git fetch -q origin && git fetch -q upstream; echo "$(git rev-list --count ${h.commit}..origin/main) $(git rev-list --count ${h.commit}..upstream/master 2>/dev/null || echo 0)"`);
           if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim() || "git failed");
           const [mine, herdr] = r.stdout.trim().split(/\s+/).map(Number);
           Object.assign(st, { state: "checked", mine, herdr, at: Date.now() });
@@ -1126,7 +1126,7 @@ export default class Settings extends View {
       cx.notify();
       cx.spawn(async (cx) => {
         try {
-          const r = await shell("git pull -q --ff-only origin hattr/main && scripts/install-hattr-macos 2>&1 | tail -3", 600000);
+          const r = await shell("git pull -q --ff-only origin main && scripts/install-hattr-macos 2>&1 | tail -3", 600000);
           if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().split("\n").pop() || "the build failed");
           st.state = "built";
         } catch (e) { Object.assign(st, { state: "failed", error: String(e?.message ?? e) }); }
