@@ -8,9 +8,13 @@ import { v_flex, h_flex } from "gpui-base";
 import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, layoutOptions, yaylas } from "herdr";
 
 // HATTR: machine rows only for the machines the shown yayla turns on.
+// Herdr turns on the machines no other yayla does.
+const turnsOn = (y, name) => name === null ? y.local : y.machines.includes(name);
 const inYayla = name => {
-  const y = yaylas().find(y => y.current);
-  return !y || (name === null ? y.local : y.machines.includes(name));
+  const list = yaylas();
+  const y = list.find(y => y.current);
+  if (y?.herdr) return !list.some(o => !o.herdr && turnsOn(o, name));
+  return !y || turnsOn(y, name);
 };
 const yaylaCount = () => yaylas().length;
 

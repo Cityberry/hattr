@@ -2934,8 +2934,13 @@ impl AppWindow {
         let ctx_name = ctx_name.map(str::trim).unwrap_or_default();
         let tab = Tab::new(&ctx, ctx_name, &pane, &addr);
         if focus { self.model.add_space(&space, name.trim(), &folder, tab) } else { self.model.add_space_unshown(&space, name.trim(), &folder, tab) }
-        // HATTR: a new space joins the current yayla, and its machine shows there.
-        if !self.yayla.current().shows_machine(machine.as_deref()) {
+        // HATTR: a new space joins the current yayla, and its machine shows
+        // there. In Herdr (which shows leftovers) it is picked, so it stays.
+        let in_herdr = self.yayla.current().is_herdr();
+        if in_herdr {
+            let _ = self.yayla.pick(crate::yayla::HERDR_ID, &space, true);
+            self.save_yayla();
+        } else if !self.yayla.current().shows_machine(machine.as_deref()) {
             let current = self.yayla.current_id().to_owned();
             let _ = match machine.as_deref() {
                 Some(on) => self.yayla.set_machine(&current, on, true),
@@ -3285,7 +3290,8 @@ impl AppWindow {
             if blocked + done == 0 {
                 continue;
             }
-            for y in self.yayla.yaylas().iter().filter(|y| self.yayla.shows_in(y, p)) {
+            // Herdr holds the leftovers: no badge there.
+            for y in self.yayla.yaylas().iter().filter(|y| !y.is_herdr() && self.yayla.shows_in(y, p)) {
                 let entry = alerts.entry(y.id.as_str()).or_default();
                 (entry.0, entry.1) = (entry.0 + blocked, entry.1 + done);
             }

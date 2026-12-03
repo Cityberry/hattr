@@ -183,7 +183,10 @@ export interface YaylaInfo {
   blocked: number;
   done: number;
   current: boolean;
+  /** The yayla removed ones fall back to: always Herdr. */
   default: boolean;
+  /** Herdr: always there, shows every space no other yayla shows, no badge. */
+  herdr: boolean;
 }
 
 /** Yaylas in rail order. Mods re-render when they change. */

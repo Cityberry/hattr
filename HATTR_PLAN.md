@@ -86,6 +86,11 @@ Kural: etiketsiz space, Ana o makineyi gösteriyorsa Ana'da; değilse o makineyi
   "Herdr'dan içe aktar" adımı.
 
 ### Faz 4 — Yayla bazlı ayarlar ✅ (2026-12-02, kullanıcı testi bekliyor)
+- 2026-12-03: kalıcı "Herdr" yaylası (id `herdr`, silinemez/adı değişmez, rozet yok):
+  başka hiçbir yaylanın göstermediği space'leri gösterir → "hiçbir yaylada olmayan
+  space" sorunu bitti. Eski kitaplar ilk açılışta Herdr'ı başa ekler. Yeni yaylalar
+  boş başlar. Yayla adları benzersiz; içe aktarma yaylaları ada göre değil
+  gösterdiği makineye göre eşler.
 - `yaylas/<id>.json` settings.json'ın üstüne anahtar anahtar; Settings'te "Settings for: All yaylas | <yayla>" (Look/Keyboard/Alerts). Makineler ortak.
 - Yayla diyaloğu: makine seçimi + tek tek space seçimi (`yayla.pick`, yerel, uzağa yazmaz), silmede onay, son yayla silinirse "YAYLA".
 - Sol alt makine menüsü sadece yaylanın makineleri.

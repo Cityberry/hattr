@@ -6,8 +6,9 @@
 //! - The yayla list lives in the app home (`yayla.json`), per Mac.
 //! - A space's yayla is its document field `rest.yayla`, so every screen and
 //!   Herdr itself (which keeps unknown fields) agree on it.
-//! - A space with no (or an unknown) yayla belongs to the default yayla, so
-//!   nothing ever disappears from view.
+//! - The "Herdr" yayla is always there (it can't be removed or renamed) and
+//!   shows every space no other yayla shows, so nothing ever disappears from
+//!   view. It raises no badge: it is where leftovers live.
 //! - Machines stay connected whatever the yayla: the core owns connections,
 //!   and background yaylas keep reporting agents.
 
@@ -23,9 +24,10 @@ const VERSION: u32 = 1;
 pub const MAX_YAYLAS: usize = 10;
 pub const MAX_LABEL_CHARS: usize = 10;
 const MAX_SHORT_CHARS: usize = 3;
-const DEFAULT_LABEL: &str = "Ana";
-/// What is left after removing the last yayla.
-const LAST_LABEL: &str = "YAYLA";
+/// The yayla that is always there: it shows what no other yayla shows.
+pub const HERDR_ID: &str = "herdr";
+const HERDR_LABEL: &str = "Herdr";
+const HERDR_COLOR: &str = "#6b7280";
 /// Strong colors that read under white letters in light and dark themes. A new
 /// yayla takes the first one no other yayla uses, so switching changes color.
 pub const PALETTE: &[&str] = &[
@@ -68,10 +70,26 @@ impl Yayla {
             short: short_from_label(label),
             color: None,
             icon: None,
-            local: true,
+            // Starts empty: its spaces stay in Herdr until it turns some on.
+            local: false,
             machines: BTreeSet::new(),
             picked: BTreeSet::new(),
         }
+    }
+
+    fn herdr() -> Yayla {
+        Yayla {
+            id: HERDR_ID.into(),
+            label: HERDR_LABEL.into(),
+            short: "H".into(),
+            color: Some(HERDR_COLOR.into()),
+            local: true,
+            ..Yayla::new(HERDR_LABEL)
+        }
+    }
+
+    pub fn is_herdr(&self) -> bool {
+        self.id == HERDR_ID
     }
 
     pub fn shows_machine(&self, machine: Option<&str>) -> bool {
@@ -120,19 +138,35 @@ pub struct Book {
 }
 
 impl Book {
-    /// First run: one yayla that shows this Mac and every known machine,
-    /// so the app looks exactly like Herdr until someone adds a second.
+    /// First run: only the Herdr yayla, which shows everything, so the app
+    /// looks exactly like Herdr until someone adds a second.
     pub fn initial<'a>(machines: impl IntoIterator<Item = &'a str>) -> Book {
-        let mut yayla = Yayla::new(DEFAULT_LABEL);
-        yayla.color = Some(PALETTE[0].to_owned());
-        yayla.machines = machines.into_iter().map(str::to_owned).collect();
         Book {
             version: VERSION,
-            current: yayla.id.clone(),
-            default: yayla.id.clone(),
-            seen: yayla.machines.clone(),
-            yaylas: vec![yayla],
+            current: HERDR_ID.into(),
+            default: HERDR_ID.into(),
+            seen: machines.into_iter().map(str::to_owned).collect(),
+            yaylas: vec![Yayla::herdr()],
         }
+    }
+
+    /// Books from before the Herdr yayla get it first. True if changed.
+    pub fn ensure_herdr(&mut self) -> bool {
+        let changed = self.get(HERDR_ID).is_none();
+        if changed {
+            self.yaylas.insert(0, Yayla::herdr());
+        }
+        if self.default != HERDR_ID {
+            self.default = HERDR_ID.into();
+            return true;
+        }
+        changed
+    }
+
+    /// Another yayla already has this name (any case).
+    fn name_taken(&self, label: &str, except: Option<&str>) -> bool {
+        let label = label.trim().to_lowercase();
+        self.yaylas.iter().any(|y| Some(y.id.as_str()) != except && y.label.to_lowercase() == label)
     }
 
     pub fn yaylas(&self) -> &[Yayla] {
@@ -198,6 +232,9 @@ impl Book {
         if self.yaylas.len() >= MAX_YAYLAS {
             return Err(format!("at most {MAX_YAYLAS} yaylas"));
         }
+        if self.name_taken(label, None) {
+            return Err(format!("there is already a yayla called {}", label.trim()));
+        }
         let mut yayla = Yayla::new(label);
         yayla.color = Some(self.free_color());
         yayla.check()?;
@@ -228,20 +265,11 @@ impl Book {
 
     pub fn remove(&mut self, id: &str) -> Result<(), String> {
         let i = self.index(id).ok_or_else(|| format!("no yayla {id}"))?;
-        // Never none: removing the last one leaves a fresh "YAYLA" that shows
-        // this Mac and every machine, like the first run.
-        if self.yaylas.len() == 1 {
-            let mut fresh = Yayla::new(LAST_LABEL);
-            fresh.color = Some(PALETTE[0].to_owned());
-            fresh.machines = self.seen.clone();
-            (self.current, self.default) = (fresh.id.clone(), fresh.id.clone());
-            self.yaylas = vec![fresh];
-            return Ok(());
+        // Never none: Herdr stays, and takes whatever the removed one showed.
+        if id == HERDR_ID {
+            return Err("the Herdr yayla can't be removed".into());
         }
         self.yaylas.remove(i);
-        if self.default == id {
-            self.default = self.yaylas[0].id.clone();
-        }
         if self.current == id {
             self.current = self.default.clone();
         }
@@ -249,9 +277,17 @@ impl Book {
     }
 
     pub fn edit(&mut self, id: &str, change: impl FnOnce(&mut Yayla)) -> Result<(), String> {
-        let yayla = self.get_mut(id)?;
-        let mut next = yayla.clone();
+        let mut next = self.get(id).ok_or_else(|| format!("no yayla {id}"))?.clone();
         change(&mut next);
+        let yayla = self.get(id).expect("checked above");
+        if yayla.is_herdr() {
+            // Only its look changes: it shows the leftovers, whatever it says.
+            (next.label, next.short, next.local, next.machines) =
+                (yayla.label.clone(), yayla.short.clone(), yayla.local, yayla.machines.clone());
+        } else if self.name_taken(&next.label, Some(id)) {
+            return Err(format!("there is already a yayla called {}", next.label.trim()));
+        }
+        let yayla = self.get_mut(id)?;
         next.id = yayla.id.clone();
         if let Some(c) = &mut next.color {
             *c = c.to_ascii_lowercase();
@@ -322,7 +358,7 @@ impl Book {
                     serde_json::json!({
                         "id": y.id, "index": i + 1, "name": y.label, "short": y.short, "color": y.color, "icon": y.icon,
                         "local": y.local, "machines": y.machines, "picked": y.picked, "spaces": n,
-                        "current": y.id == self.current, "default": y.id == self.default,
+                        "current": y.id == self.current, "default": y.id == self.default, "herdr": y.is_herdr(),
                     })
                 })
                 .collect(),
@@ -371,11 +407,10 @@ impl Book {
         self.get(id).filter(|y| y.shows_machine(space.machine.as_deref()))
     }
 
-    /// Whether a yayla shows a space. A tagged space lives in its yayla. An
-    /// untagged one (every space Herdr made) lives in the default yayla when
-    /// that shows its machine, else in every yayla that turns its machine
-    /// on; so switching a machine on or off in yaylas spreads its spaces
-    /// without writing anything to the machine.
+    /// Whether a yayla shows a space. A picked or tagged space lives in its
+    /// yayla. An untagged one (every space Herdr made) shows in every yayla
+    /// that turns its machine on, and in Herdr when none does; so switching
+    /// a machine on or off spreads its spaces without writing to it.
     pub fn shows_in(&self, y: &Yayla, space: &Space) -> bool {
         if let Some(p) = self.picked_by(space) {
             return p.id == y.id;
@@ -384,15 +419,14 @@ impl Book {
             return t.id == y.id;
         }
         let machine = space.machine.as_deref();
-        let is_default = y.id == self.default;
-        if self.get(&self.default).is_some_and(|d| d.shows_machine(machine)) {
-            return is_default;
+        if y.is_herdr() {
+            return !self.yaylas.iter().any(|o| !o.is_herdr() && o.shows_machine(machine));
         }
-        !is_default && y.shows_machine(machine)
+        y.shows_machine(machine)
     }
 
     /// The yayla a space belongs to (for notifications and following): its
-    /// tag, else the first yayla that shows it, else the default.
+    /// tag, else the first yayla that shows it, else Herdr.
     pub fn yayla_of(&self, space: &Space) -> &str {
         if let Some(p) = self.picked_by(space) {
             return &p.id;
@@ -440,13 +474,16 @@ impl Book {
     // ---- files ----
 
     fn check(&self) -> Result<(), String> {
+        if self.get(HERDR_ID).is_none() || self.default != HERDR_ID {
+            return Err("yayla.json has no Herdr yayla".into());
+        }
         if self.version != VERSION {
             return Err(format!(
                 "yayla.json version {} (this build reads {VERSION})",
                 self.version
             ));
         }
-        if self.yaylas.is_empty() || self.yaylas.len() > MAX_YAYLAS {
+        if self.yaylas.is_empty() || self.yaylas.len() > MAX_YAYLAS + 1 {
             return Err(format!("yayla.json holds 1 to {MAX_YAYLAS} yaylas"));
         }
         let mut ids = BTreeSet::new();
@@ -488,9 +525,14 @@ fn load_from(path: &Path) -> Result<Option<Book>, String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(format!("cannot read {}: {e}", path.display())),
     };
-    let book: Book =
+    let mut book: Book =
         serde_json::from_slice(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+    // Books from before the Herdr yayla: add it (it may make 11).
+    let migrated = book.ensure_herdr();
     book.check()?;
+    if migrated {
+        let _ = book.save_to(path);
+    }
     Ok(Some(book))
 }
 
@@ -585,27 +627,29 @@ mod tests {
     fn first_run_looks_like_herdr() {
         let book = Book::initial(["box", "win1"]);
         assert_eq!(book.yaylas().len(), 1);
-        assert_eq!(book.current().label, "Ana");
+        assert_eq!(book.current().label, "Herdr");
+        assert!(book.current().is_herdr() && book.is_default(HERDR_ID));
         assert!(book.shows(&space("a", None)));
         assert!(book.shows(&space("b", Some("win1"))));
-        assert!(!book.shows(&space("c", Some("unknown-machine"))));
+        // Herdr shows every leftover, even from a machine never met.
+        assert!(book.shows(&space("c", Some("unknown-machine"))));
     }
 
     #[test]
     fn spaces_made_in_a_yayla_stay_there() {
         let mut book = Book::initial([]);
-        let ana = book.current().id.clone();
         let p1 = book.add("Proje 1").unwrap();
+        book.edit(&p1, |y| y.local = true).unwrap();
         book.select(&p1);
         let mut made = space("made", None);
         book.adopt(&mut made);
         let plain = space("plain", None);
-
-        assert!(book.shows(&made));
-        assert!(!book.shows(&plain));
-        book.select(&ana);
-        assert!(!book.shows(&made));
-        assert!(book.shows(&plain));
+        assert!(book.shows(&made) && book.shows(&plain));
+        book.select(HERDR_ID);
+        // Proje 1 shows this Mac: nothing local is left over for Herdr.
+        assert!(!book.shows(&made) && !book.shows(&plain));
+        book.edit(&p1, |y| y.local = false).unwrap();
+        assert!(book.shows(&made) && book.shows(&plain));
     }
 
     #[test]
@@ -649,19 +693,16 @@ mod tests {
     #[test]
     fn machines_switched_on_spread_untagged_spaces() {
         let mut book = Book::initial(["abox", "dbox"]);
-        let ana = book.current().id.clone();
+        let ana = book.add("Ana").unwrap();
         let a = book.add("abox").unwrap();
         let d = book.add("dbox").unwrap();
-        for (id, machine) in [(&a, "abox"), (&d, "dbox")] {
-            book.edit(id, |y| y.local = false).unwrap();
-            book.set_machine(id, machine, true).unwrap();
-        }
-        book.set_machine(&ana, "abox", false).unwrap();
+        book.edit(&ana, |y| y.local = true).unwrap();
+        book.set_machine(&a, "abox", true).unwrap();
         let (local, on_a, on_d) = (space("l", None), space("x", Some("abox")), space("y", Some("dbox")));
-        // Ana still shows dbox, so dbox's untagged spaces stay there.
-        assert_eq!(book.counts([&local, &on_a, &on_d]), vec![2, 1, 0]);
-        book.set_machine(&ana, "dbox", false).unwrap();
-        assert_eq!(book.counts([&local, &on_a, &on_d]), vec![1, 1, 1]);
+        // Nobody shows dbox yet: Herdr keeps it.
+        assert_eq!(book.counts([&local, &on_a, &on_d]), vec![1, 1, 1, 0]);
+        book.set_machine(&d, "dbox", true).unwrap();
+        assert_eq!(book.counts([&local, &on_a, &on_d]), vec![0, 1, 1, 1]);
         assert_eq!(book.yayla_of(&on_d), d.as_str());
         book.select(&d);
         assert!(book.shows(&on_d) && !book.shows(&on_a) && !book.shows(&local));
@@ -676,7 +717,7 @@ mod tests {
         assert!(book.step(-1));
         assert_eq!(book.current().label, "C");
         assert!(book.step(1));
-        assert_eq!(book.current().label, "Ana");
+        assert_eq!(book.current().label, "Herdr");
         assert!(book.select_index(1));
         assert_eq!(book.current().label, "B");
         assert!(!book.select_index(9));
@@ -685,36 +726,77 @@ mod tests {
     #[test]
     fn edits_are_checked() {
         let mut book = Book::initial([]);
-        let id = book.current().id.clone();
-        book.edit(&id, |y| y.color = Some("#1E90FF".into()))
-            .unwrap();
-        assert_eq!(book.current().color.as_deref(), Some("#1e90ff"));
+        let id = book.add("Proje").unwrap();
+        book.edit(&id, |y| y.color = Some("#1E90FF".into())).unwrap();
+        assert_eq!(book.get(&id).unwrap().color.as_deref(), Some("#1e90ff"));
         assert!(book.edit(&id, |y| y.color = Some("blue".into())).is_err());
         assert!(book.edit(&id, |y| y.short = "UZUN".into()).is_err());
         assert!(book.edit(&id, |y| y.label = "  ".into()).is_err());
         assert!(book.edit(&id, |y| y.id = "hijack".into()).is_ok());
-        assert_eq!(book.current().id, id);
+        assert!(book.get(&id).is_some());
         assert_eq!(short_from_label("Proje 1"), "P1");
+    }
+
+    #[test]
+    fn names_are_unique() {
+        let mut book = Book::initial([]);
+        let id = book.add("Proje").unwrap();
+        assert!(book.add("proje ").is_err());
+        assert!(book.add("herdr").is_err());
+        let other = book.add("Diğer").unwrap();
+        assert!(book.edit(&other, |y| y.label = "PROJE".into()).is_err());
+        assert!(book.edit(&id, |y| y.label = "Proje".into()).is_ok(), "its own name");
+    }
+
+    #[test]
+    fn herdr_stays_and_only_its_look_changes() {
+        let mut book = Book::initial(["abox"]);
+        assert!(book.remove(HERDR_ID).is_err());
+        book.edit(HERDR_ID, |y| {
+            y.label = "Other".into();
+            y.local = false;
+            y.icon = Some("🐑".into());
+        })
+        .unwrap();
+        let h = book.get(HERDR_ID).unwrap();
+        assert_eq!((h.label.as_str(), h.local, h.icon.as_deref()), ("Herdr", true, Some("🐑")));
+        let p = book.add("Proje").unwrap();
+        book.remove(&p).unwrap();
+        assert_eq!(book.yaylas().len(), 1);
+    }
+
+    #[test]
+    fn old_books_get_herdr_first() {
+        let mut book = Book::initial([]);
+        let ana = book.add("Ana").unwrap();
+        book.yaylas.retain(|y| !y.is_herdr());
+        book.default = ana.clone();
+        book.current = ana.clone();
+        assert!(book.ensure_herdr());
+        assert_eq!(book.yaylas()[0].id, HERDR_ID);
+        assert!(book.is_default(HERDR_ID) && book.current_id() == ana);
+        assert!(!book.ensure_herdr());
     }
 
     #[test]
     fn machines_follow_the_core() {
         let mut book = Book::initial(["keep", "gone"]);
+        let p = book.add("Proje").unwrap();
+        book.select(&p);
         book.adopt_machine("new");
+        book.set_machine(&p, "gone", true).unwrap();
         assert!(book.prune_machines(["keep", "new"]));
-        assert_eq!(
-            book.current().machines,
-            ["keep".to_owned(), "new".to_owned()].into()
-        );
+        assert_eq!(book.current().machines, ["new".to_owned()].into());
     }
 
     #[test]
     fn new_machines_join_once_and_hidden_ones_stay_hidden() {
         let mut book = Book::initial([]);
-        let ana = book.current().id.clone();
+        let p = book.add("Proje").unwrap();
+        book.select(&p);
         assert!(book.observe_machines(["", "win1"]));
         assert!(book.current().machines.contains("win1"));
-        book.set_machine(&ana, "win1", false).unwrap();
+        book.set_machine(&p, "win1", false).unwrap();
         assert!(!book.observe_machines(["win1"]));
         assert!(!book.current().machines.contains("win1"));
     }
@@ -724,6 +806,7 @@ mod tests {
         let mut book = Book::initial([]);
         let ana = book.current().id.clone();
         let p1 = book.add("Proje 1").unwrap();
+        book.edit(&p1, |y| y.local = true).unwrap();
         let mut s = space("s", None);
         book.tag(&mut s, &p1);
         assert_eq!(book.home_of(&s).as_deref(), Some(p1.as_str()));
@@ -731,7 +814,7 @@ mod tests {
         assert_eq!(book.home_of(&s), None);
         book.select(&p1);
         assert_eq!(book.home_of(&space("plain", None)).as_deref(), Some(ana.as_str()));
-        // p1 no longer shows local spaces, so its tag is ignored: s is Ana's.
+        // p1 no longer shows local spaces, so its tag is ignored: s is Herdr's.
         let list = book.to_json([&s]);
         assert_eq!((list[0]["spaces"].clone(), list[1]["spaces"].clone()), (serde_json::json!(1), serde_json::json!(0)));
         assert_eq!(list[1]["name"], "Proje 1");
@@ -743,16 +826,16 @@ mod tests {
         let mut book = Book::initial([]);
         let ids: Vec<String> = (0..3).map(|i| book.add(&format!("Y{i}")).unwrap()).collect();
         let colors: BTreeSet<String> = book.yaylas().iter().map(|y| y.color.clone().unwrap()).collect();
-        assert_eq!(colors.len(), 4);
+        assert_eq!(colors.len(), 4, "Herdr's gray and three of the palette");
         book.edit(&ids[0], |y| y.color = None).unwrap();
         assert!(book.fill_colors());
         assert!(book.yaylas().iter().all(|y| y.color.is_some()));
         while book.yaylas().len() < MAX_YAYLAS {
-            book.add("more").unwrap();
+            book.add(&format!("more{}", book.yaylas().len())).unwrap();
         }
         assert!(book.add("one more").is_err());
         let colors: BTreeSet<String> = book.yaylas().iter().map(|y| y.color.clone().unwrap()).collect();
-        assert_eq!(colors.len(), MAX_YAYLAS, "ten yaylas, ten colors");
+        assert_eq!(colors.len(), MAX_YAYLAS, "ten yaylas (Herdr's gray and nine), ten colors");
     }
 
     #[test]
@@ -789,22 +872,10 @@ mod tests {
     }
 
     #[test]
-    fn removing_the_last_yayla_leaves_a_fresh_one() {
-        let mut book = Book::initial(["abox"]);
-        let only = book.current().id.clone();
-        book.remove(&only).unwrap();
-        assert_eq!(book.yaylas().len(), 1);
-        assert_eq!(book.current().label, "YAYLA");
-        assert!(book.is_default(&book.current().id.clone()) && book.current().id != only);
-        assert!(book.current().local && book.current().machines.contains("abox"));
-    }
-
-    #[test]
     fn picked_spaces_come_from_any_machine_and_show_only_there() {
         let mut book = Book::initial(["s02"]);
         let ana = book.current().id.clone();
         let p = book.add("Proje").unwrap();
-        book.edit(&p, |y| y.local = false).unwrap();
         let (mac, s1, s2) = (space("m", None), space("a", Some("s02")), space("b", Some("s02")));
         book.pick(&p, &mac.id, true).unwrap();
         book.pick(&p, &s1.id, true).unwrap();
