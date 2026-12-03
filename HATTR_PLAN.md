@@ -106,12 +106,36 @@ Kural: etiketsiz space, Ana o makineyi gösteriyorsa Ana'da; değilse o makineyi
 - `settings.json` global; `yayla.json` içinde override. Renk/tema `theme()` ile.
 - Env / varsayılan dizin / shell: `space.new`/`tab.new` (`window.rs:3303`, `src/spawn.rs`) spawn argümanlarına enjeksiyon.
 
-### Faz 5 — Tünel: makine başına gömülü WireGuard (~3-5 oturum)
-- Core'a dokunmadan: `hc machine add <ad> --via 'hattr-wg <profil> ssh ...'` (`--via` stdin/stdout geçiren komut alır).
-- `hattr-wg`: boringtun `noise::Tunn` (BSD-3) + smoltcp (0BSD), root/TUN yok; profil başına tek daemon,
-  birden çok makine paylaşır. Key macOS Keychain'de. `hattr tunnel import file.conf`.
-- **HATTR için ayrı WireGuard peer şart** (sistem VPN'i ile aynı key → iki oturum birbirini düşürür).
-- App'te "makine ekle" formu: hedef + opsiyonel `.conf`.
+### Faz 5 — Hattr core + gömülü tünel (vizyon 2026-12-03)
+Vizyon: Herdr kullanan biri sunucusuna tek komutla "hattr-core" kurar; kurulum
+güvenliği/tüneli halleder, sonunda şifreli bir bağlantı dosyası (+ parola) verir.
+Hattr desktop ilk açılışta sorar: core Herdr mı Hattr mı, yerel mi uzak mı?
+Makine eklerken karşıdaki core türü tespit edilir. Masaüstünde sistem VPN'i YOK
+(tünel Hattr'ın içinde, userspace). Mobilde de uygulama-içi userspace tünel
+(kendi soketleri) ile sistem VPN'i gerekmeyebilir (arka planda kopma kısıtı).
+Kararlar:
+- hattr-core = herdr-core (DEĞİŞMEZ) + yanında küçük **hattr-gate**. Core forku yok.
+- **Sunucuda yeni gelen port YOK** (kullanıcı kuralı: VPS'ler VPN dışı kapalı,
+  dışarıya tunnel ile açılıyor). Yollar:
+  1. Cloudflare Tunnel (outbound) — varsayılan. Domain'siz ücretsiz yol adayı:
+     Workers VPC (beta) + kullanıcının `*.workers.dev` Worker'ı tünele özel
+     binding ile ulaşır → domain/port yok. WebSocket bu yoldan geçiyor mu:
+     DENEME GEREKİYOR (Faz 5a-0). Olmazsa: kendi domain'ini bağla.
+  2. Mevcut WireGuard VPN'ine Hattr içinden ayrı peer olarak katılma
+     (boringtun + smoltcp, root/TUN yok; sistem VPN'i ile aynı key olmaz).
+  Her iki yolda iç katmanda uçtan uca şifreleme (CF içeriği göremez).
+- Eşleşme: kurulumun verdiği şifreli dosya + parola.
+- `--via`: core `<komut> <uzak satır>` çalıştırır (ssh yerine) → `hattr-wg`/
+  `hattr-link` kimliği doğrulanmış peer için uzak satırı gate'te çalıştırır.
+- Test: önce Mac'te (dev, iki uç da yerel), sonra kullanıcının vereceği test VPS'i.
+  s02/abox/dbox'taki çalışan core'lara dokunulmaz.
+Adımlar: 5a-0 Workers VPC + WebSocket denemesi → 5a gate + istemci (CF yolu)
+→ 5b desktop onboarding (core seçimi, dosya içe aktarma, core tespiti)
+→ 5c sunucu kurulum betiği (curl | sh, cloudflared + gate, dosya üretir)
+→ 5d mevcut VPN'e peer olarak katılma.
+İş modeli (ayrı konu, en son): ücretsiz = kendi CF hesabın; ayda $5 = biz
+alt alan adı + VPS + yönetilen tünel veririz.
+Son faz (yan iş): ultralite **hattr-os** — sadece Hattr + Chrome, çok hızlı.
 
 ### Faz 6 — Misafir erişimi (~2-3 oturum)
 - Core auth içermediği için **gateway**: yerel socket'i tutar, süreli/geri alınabilir token verir,
