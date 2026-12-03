@@ -574,7 +574,8 @@ export default class Welcome extends View {
       .on_key_down((e, cx) => {
         const k = e.key;
         const m = e.modifiers;
-        if (k === "escape") return this.done("skipped");
+        // HATTR: no way around the setup: Esc and the close button wait for it.
+        if (k === "escape") return this.setupDone() ? this.done("skipped") : undefined;
         if (m.control || m.alt || m.platform) return;
         if (k === "enter" || k === "right") {
           if (this.page === PAGES) return k === "enter" ? this.start() : undefined;
@@ -600,7 +601,7 @@ export default class Welcome extends View {
           .child(div().px(6).py(0.5).rounded(5).border_1().border_color(t.input).text_color(t.muted).text_size(10.5).font_semibold().child("BETA"))
           .child(div().flex_1())
           .child(div().text_size(11.5).text_color(t.dim).child("Drag to move"))
-          .child(
+          .when(this.setupDone(), (el) => el.child(
             div()
               .id("w-close")
               .w(26)
@@ -615,7 +616,7 @@ export default class Welcome extends View {
               .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
               .on_click(() => this.done("skipped"))
               .child(svg(W("x")).size(14)),
-          ),
+          )),
       )
       // A bar that always shows: a page taller than the window should look it.
       .child(
