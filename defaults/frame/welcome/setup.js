@@ -1,0 +1,159 @@
+// HATTR: the setup steps of the welcome. One question first: only this Mac,
+// or servers too (and later the phone)? Remote needs a Cloudflare account,
+// reached with wrangler: Hattr checks what's missing and installs it.
+// The answer lives in shared "hattr.setup": { use: "local" | "remote", account }.
+import { div, svg } from "gpui-kit";
+import { v_flex, h_flex } from "gpui-base";
+import { exec, shared, setShared } from "herdr";
+
+export const WRANGLER = "npx -y wrangler@4.170.0";
+const W = (name) => `mods/workspace-chrome/${name}.svg`;
+const sh = (line, timeout = 120000) => exec("sh", ["-c", line], { timeout });
+const ZIG = '"${ZIG:-$HOME/.local/zig/zig-aarch64-macos-0.16.0/zig}"';
+
+export const setup = () => shared("hattr.setup") ?? {};
+export const remote = () => setup().use === "remote";
+const save = (patch) => setShared("hattr.setup", { ...setup(), ...patch });
+
+// What remote needs, in order; each knows how to check itself and, where it
+// can, how to fix itself.
+const NEEDS = [
+  { id: "brew", title: "Homebrew", why: "Installs Node for you.",
+    check: "command -v brew", fix: null, help: "Install it from brew.sh (it asks for your Mac password), then check again." },
+  { id: "node", title: "Node.js", why: "Runs wrangler, Cloudflare's own tool. Nothing else uses it.",
+    check: "command -v npx", fix: "brew install node" },
+  { id: "build", title: "Rust and Zig", why: "Build hattr-gate for your servers. You have them if you built Hattr.",
+    check: `command -v cargo >/dev/null && [ -x ${ZIG} ]`, fix: null, help: "Install what scripts/install-hattr-macos needs (see the README), then check again." },
+  { id: "cloudflare", title: "Cloudflare account", why: "Your servers are reached through it, with no open port. The free plan is enough; no domain.",
+    check: `${WRANGLER} whoami 2>&1`, fix: `${WRANGLER} login`, fixLabel: "Log in to Cloudflare" },
+];
+
+export class Setup {
+  constructor(notify) {
+    this.notify = notify;
+    this.status = {}; // id -> "checking" | "ok" | "missing" | "fixing" | error text
+    this.accounts = [];
+    this.herdr = false;
+  }
+
+  async findHerdr() {
+    const r = await sh('[ -d "$HOME/Applications/Herdr.app" ] || [ -d /Applications/Herdr.app ] || [ -d "$HOME/.config/herdr-app" ]').catch(() => null);
+    this.herdr = r?.code === 0;
+    this.notify();
+  }
+
+  async choose(use) {
+    save({ use });
+    this.notify();
+    if (use === "remote") await this.checkAll();
+  }
+
+  ready() {
+    return !remote() || (NEEDS.every((n) => this.status[n.id] === "ok") && Boolean(setup().account));
+  }
+
+  async checkAll() {
+    for (const n of NEEDS) {
+      if (this.status[n.id] === "fixing") continue;
+      await this.check(n);
+      if (this.status[n.id] !== "ok") {
+        // Everything after it waits for it.
+        for (const later of NEEDS.slice(NEEDS.indexOf(n) + 1)) if (!this.status[later.id] || this.status[later.id] === "checking") this.status[later.id] = "waiting";
+        break;
+      }
+    }
+    this.notify();
+  }
+
+  async check(n) {
+    this.status[n.id] = "checking";
+    this.notify();
+    const r = await sh(n.check).catch((e) => ({ code: 1, stdout: String(e) }));
+    if (n.id !== "cloudflare") { this.status[n.id] = r.code === 0 ? "ok" : "missing"; return; }
+    const out = r.stdout ?? "";
+    if (!/You are logged in/.test(out)) { this.status.cloudflare = "missing"; return; }
+    this.accounts = [...out.matchAll(/│\s*([^│\n]+?)\s*│\s*([0-9a-f]{32})\s*│/g)].map((m) => ({ id: m[2], name: m[1] }));
+    if (this.accounts.length === 1) save({ account: this.accounts[0].id });
+    if (setup().account && !this.accounts.some((a) => a.id === setup().account)) save({ account: null });
+    this.status.cloudflare = "ok";
+  }
+
+  async fix(n) {
+    this.status[n.id] = "fixing";
+    this.notify();
+    const r = await sh(n.fix, 900000).catch((e) => ({ code: 1, stderr: String(e) }));
+    if (r.code !== 0) { this.status[n.id] = (r.stderr || r.stdout || "it didn't work").trim().split("\n").pop(); this.notify(); return; }
+    await this.checkAll();
+  }
+
+  // Rendering -------------------------------------------------------------
+
+  card(t, id, on, icon, title, about, onClick) {
+    return h_flex().id(id).p(14).gap(12).items_start().rounded(12).border_1()
+      .border_color(on ? t.accent : t.input).when(on, (el) => el.bg(t.accent + "10"))
+      .cursor_pointer().hover((s) => s.border_color(on ? t.accent : t.ring))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click(onClick)
+      .child(div().flex_none().w(32).h(32).rounded(9).bg(t.raised).border_1().border_color(t.border).flex().items_center().justify_center()
+        .child(svg(W(icon)).size(16).text_color(t.foreground)))
+      .child(v_flex().flex_1().min_w(0).gap(4)
+        .child(div().text_size(13.5).font_semibold().text_color(t.foreground).child(title))
+        .child(div().text_size(12.8).line_height("19px").text_color(t.muted).child(about)))
+      .child(div().flex_none().mt(6).text_color(on ? t.accent : t.dim).child(on ? "◉" : "○"));
+  }
+
+  useChoice(t, para) {
+    const use = setup().use;
+    return v_flex().gap(12)
+      .child(this.card(t, "w-use-local", use === "local", "monitor", "Only this Mac",
+        "Your terminals and agents run here, in herdr-core in the background. Nothing else to set up.", (_e, cx) => cx.spawn(async () => this.choose("local"))))
+      .child(this.card(t, "w-use-remote", use === "remote", "server", "My servers too (and soon, my phone)",
+        "Agents keep running on your servers while this Mac sleeps. Hattr reaches them through your own Cloudflare account, so nothing on them is open to the internet: no port, not even ssh. Needs a free Cloudflare account; Hattr sets up the rest.", (_e, cx) => cx.spawn(async () => this.choose("remote"))))
+      .child(para("You can change this later in Settings › Machines."));
+  }
+
+  needRow(t, n) {
+    const st = this.status[n.id];
+    const ok = st === "ok";
+    const busy = st === "checking" || st === "fixing";
+    const failed = st && !["ok", "missing", "checking", "fixing", "waiting"].includes(st);
+    const button = (id, label, primary, action) => h_flex().id(id).h(28).px(12).items_center().rounded(7).flex_none()
+      .bg(primary ? t.solid : t.raised).text_color(primary ? t.solid_foreground : t.foreground)
+      .border_1().border_color(primary ? t.solid : t.input).text_size(12).font_medium()
+      .cursor_pointer().hover((s) => s.opacity(0.88))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click(action).child(label);
+    const right = ok ? h_flex().gap(5).items_center().text_size(12).text_color(t.ansi2).child(svg(W("circle-check")).size(13)).child("Ready")
+      : busy ? h_flex().gap(6).items_center().text_size(12).text_color(t.muted).child(svg(W("spinner")).size(12).text_color(t.working).spin(900))
+        .child(st === "fixing" ? (n.id === "cloudflare" ? "Waiting for the browser…" : "Installing…") : "Checking…")
+      : st === "waiting" ? div().text_size(12).text_color(t.dim).child("After the one above")
+      : n.fix ? button(`w-fix-${n.id}`, n.fixLabel ?? "Install", true, (_e, cx) => cx.spawn(async () => this.fix(n)))
+      : button(`w-recheck-${n.id}`, "Check again", false, (_e, cx) => cx.spawn(async () => this.checkAll()));
+    const row = v_flex().px(14).py(12).gap(6).border_b(1).border_color(t.border)
+      .child(h_flex().gap(10).items_center()
+        .child(div().w(8).h(8).flex_none().rounded(4).bg(ok ? t.ansi2 : busy ? t.working : t.dim))
+        .child(v_flex().flex_1().min_w(0).gap(2)
+          .child(div().text_size(13.5).text_color(t.foreground).child(n.title))
+          .child(div().text_size(12).line_height("17px").text_color(t.muted).child(n.why)))
+        .child(right));
+    if (st === "missing" && n.help) row.child(div().pl(18).text_size(12).text_color(t.blocked).child(n.help));
+    if (failed) row.child(div().pl(18).text_size(12).text_color(t.blocked).child(st));
+    if (n.id === "cloudflare" && ok && this.accounts.length > 1) {
+      row.child(v_flex().pl(18).gap(2)
+        .child(div().text_size(12).text_color(setup().account ? t.muted : t.blocked).child("Which account should Hattr use?"))
+        .children(this.accounts.map((a) => h_flex().id(`w-acct-${a.id}`).h(28).px(8).gap(8).items_center().rounded(6)
+          .cursor_pointer().hover((s) => s.bg(t.hover))
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .on_click(() => { save({ account: a.id }); this.notify(); })
+          .child(div().text_color(setup().account === a.id ? t.accent : t.dim).child(setup().account === a.id ? "◉" : "○"))
+          .child(div().flex_1().text_size(12.8).text_color(t.foreground).child(a.name))
+          .child(div().text_size(11).text_color(t.dim).child(a.id.slice(0, 8))))));
+    }
+    return row;
+  }
+
+  needs(t) {
+    return v_flex().rounded(12).border_1().border_color(t.border).bg(t.background).overflow_hidden()
+      .children(NEEDS.map((n) => this.needRow(t, n)));
+  }
+}

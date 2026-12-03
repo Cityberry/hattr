@@ -9,6 +9,7 @@ update, `- **Headline** detail`.
 - **Servers with no open port** Add a machine › Set up a server: Hattr sets the server up through your own Cloudflare account (free, no domain) and reaches it with nothing on it open to the internet, not even ssh afterwards.
 - **Add from a .hattr file** A server set up this way gives a file and a passphrase; add it on any Mac with Add a machine › From a .hattr file.
 - **Which core** Settings › Machines shows how each machine is reached: over ssh, or as a Hattr core through Cloudflare.
+- **Setup, step by step** The welcome asks once: only this Mac, or your servers too. For servers it checks what Hattr needs (Node, a Cloudflare login, the account) and installs or logs in for you. Herdr's import shows only when Herdr is here.
 
 ## [0.4.5] - 2026-12-03
 - **The Herdr yayla** It is always there and holds every space no other yayla picked, so no space gets lost. It can't be removed and shows no badge.

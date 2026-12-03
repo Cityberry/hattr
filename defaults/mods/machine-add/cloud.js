@@ -6,7 +6,7 @@
 //           (Cloudflare login in the browser is the only question)
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView } from "gpui-base";
-import { exec, hc, home, pickFiles, readTextFile, updates } from "herdr";
+import { exec, hc, home, pickFiles, readTextFile, shared, updates } from "herdr";
 
 const I = (name) => `mods/workspace-chrome/${name}.svg`;
 const WRANGLER = "npx -y wrangler@4.170.0";
@@ -33,7 +33,7 @@ export class Cloud {
     this.step = "";
     this.result = null; // { name, file, pass }
     this.accounts = null; // [[id, name]] when the login sees several
-    this.account = null;
+    this.account = shared("hattr.setup")?.account ?? null; // chosen in the welcome
     this.login = null; // null | "asking" | "done" | error
     this.focus = null;
     this.input = (id, placeholder, masked) => {

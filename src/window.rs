@@ -930,7 +930,10 @@ impl AppWindow {
         }
         let first_install = mods::shared("frame.welcomed").is_none();
         crate::update_notes::started(first_install);
-        if first_install {
+        // HATTR: setup (only this Mac, or servers too) isn't optional: until it
+        // has an answer the welcome opens at every start, also after updates.
+        let setup_due = mods::shared("hattr.setup").and_then(|s| s.get("use").cloned()).is_none();
+        if first_install || setup_due {
             cx.defer_in(window, |this, window, cx| this.open_welcome(window, cx));
         } else if !crate::update_notes::spotlights().is_empty() {
             cx.defer_in(window, |this, window, cx| this.open_whats_new(false, window, cx));
@@ -7274,6 +7277,7 @@ mod tests {
         let requests = crate::mods::install_policy();
         crate::mods::set_shared("layout".into(), json!("test"));
         crate::mods::set_shared("frame.welcomed".into(), json!("test"));
+        crate::mods::set_shared("hattr.setup".into(), json!({ "use": "local" }));
         let (view, cx) = cx.add_window_view(|window, cx| super::AppWindow::with_file_events(crate::hc::offline(), requests, Some(crate::files::FileEvents::for_test(home.clone())), window, cx));
         assert_eq!(view.update(cx, |this, _| this.layout_name.clone()), "test");
         (view, cx)
