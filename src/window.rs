@@ -2934,23 +2934,19 @@ impl AppWindow {
         let ctx_name = ctx_name.map(str::trim).unwrap_or_default();
         let tab = Tab::new(&ctx, ctx_name, &pane, &addr);
         if focus { self.model.add_space(&space, name.trim(), &folder, tab) } else { self.model.add_space_unshown(&space, name.trim(), &folder, tab) }
-        // HATTR: a new space joins the current yayla, and its machine shows
-        // there. In Herdr (which shows leftovers) it is picked, so it stays.
-        let in_herdr = self.yayla.current().is_herdr();
-        if in_herdr {
-            let _ = self.yayla.pick(crate::yayla::HERDR_ID, &space, true);
-            self.save_yayla();
-        } else if !self.yayla.current().shows_machine(machine.as_deref()) {
-            let current = self.yayla.current_id().to_owned();
+        // HATTR: a new space is picked into the current yayla (kept on this
+        // Mac), and its machine joins that yayla's list.
+        let current = self.yayla.current_id().to_owned();
+        if !self.yayla.current().is_herdr() && !self.yayla.current().shows_machine(machine.as_deref()) {
             let _ = match machine.as_deref() {
                 Some(on) => self.yayla.set_machine(&current, on, true),
                 None => self.yayla.edit(&current, |y| y.local = true),
             };
-            self.save_yayla();
         }
+        let _ = self.yayla.pick(&current, &space, true);
+        self.save_yayla();
         if let Some(p) = self.model.space_mut(&space) {
             p.machine = machine;
-            self.yayla.adopt(p);
         }
         Ok(json!({ "space": space, "tab": ctx, "terminal": addr }))
     }
@@ -3327,12 +3323,14 @@ impl AppWindow {
         }
     }
 
-    /// Before publishing: new machines join the current yayla, and the shown
+    /// Before publishing: machines are noted (and older books' whole-machine
+    /// yaylas turn into picks as spaces load), and the shown
     /// space stays inside it (a space shown from elsewhere, e.g. a clicked
     /// agent, takes the screen to its own yayla).
     fn settle_yayla(&mut self) {
         let names: Vec<String> = self.documents.keys().filter(|n| !n.is_empty()).cloned().collect();
-        if self.yayla.observe_machines(names.iter().map(String::as_str)) {
+        let met = self.yayla.observe_machines(names.iter().map(String::as_str));
+        if self.yayla.settle(&self.model.spaces) | met {
             self.save_yayla();
         }
         // An active id not loaded yet (a remote space whose document is on its
@@ -3617,6 +3615,10 @@ impl AppWindow {
                 }
                 for sp in list("picked") {
                     let _ = self.yayla.pick(&id, &sp, true);
+                }
+                // Machines whose spaces it takes once they load (the import).
+                for m in list("take") {
+                    let _ = self.yayla.claim(&id, &m);
                 }
                 if Self::focus(a).unwrap_or(true) {
                     self.yayla.select(&id);

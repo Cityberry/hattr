@@ -153,7 +153,7 @@ if args.by_machine:
             label, i = m["name"][:10 - len(str(i))] + str(i), i + 1
         taken.add(label.lower())
         book.append({"name": label, "machines": [m["name"]]})
-        do("yayla.new", name=label, local=False, machines=[m["name"]], focus=False)
+        do("yayla.new", name=label, local=False, machines=[m["name"]], take=[m["name"]], focus=False)
         print("  + yayla", label)
 
 for m in plan_m:
