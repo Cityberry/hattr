@@ -129,6 +129,12 @@ Kararlar:
   `hattr-link` kimliği doğrulanmış peer için uzak satırı gate'te çalıştırır.
 - Test: önce Mac'te (dev, iki uç da yerel), sonra kullanıcının vereceği test VPS'i.
   s02/abox/dbox'taki çalışan core'lara dokunulmaz.
+- **5a-0 sonucu ✅ (2026-12-03, kişisel Free hesap):** Worker (workers.dev, domain yok)
+  → VPC Service (http, tunnel, 127.0.0.1:8787) → cloudflared → yerel WebSocket:
+  WebSocket geçiyor; Worker baytlara dokunmadan `env.GATE.fetch(request)` ile
+  devrediyor → 3 dk/152 MB akışta Free planın 10 ms CPU sınırına takılmadı.
+  RTT ~130-150 ms, ~0.5 MB/s (iki uç aynı Mac, ev bağlantısından iki kez geçiyor),
+  200 sn sessiz bağlantı açık kaldı. Test kaynakları silindi.
 Adımlar: 5a-0 Workers VPC + WebSocket denemesi → 5a gate + istemci (CF yolu)
 → 5b desktop onboarding (core seçimi, dosya içe aktarma, core tespiti)
 → 5c sunucu kurulum betiği (curl | sh, cloudflared + gate, dosya üretir)
