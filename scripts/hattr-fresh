@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# HATTR: the installed Hattr as a brand-new user sees it, next to your own and
+# without touching it: own app home, own core session, and its own empty HOME,
+# so it finds no Herdr, no ~/.ssh and no Cloudflare login (Homebrew, Node, Rust
+# and Zig stay reachable: they're system-wide or passed in).
+#   scripts/hattr-fresh          open it (from zero if it isn't there yet)
+#   scripts/hattr-fresh hc ...   hc against its core
+#   scripts/hattr-fresh down     quit it and delete everything it made
+set -euo pipefail
+root=/var/tmp/hattr-fresh
+bin="$HOME/Applications/Hattr.app/Contents/MacOS/Hattr"
+real=$HOME
+export ZIG=${ZIG:-$real/.local/zig/zig-aarch64-macos-0.16.0/zig}
+export PATH="$root/home/.local/bin:$real/.cargo/bin:$(dirname "$ZIG"):/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export CARGO_HOME=${CARGO_HOME:-$real/.cargo} RUSTUP_HOME=${RUSTUP_HOME:-$real/.rustup}
+export HOME=$root/home HC_SESSION=hattr-fresh HERDR_APP_HOME=$root/home/.config/hattr-app HERDR_APP_ID=hattr-fresh XDG_STATE_HOME=$root/state
+case ${1:-up} in
+  up)
+    mkdir -p "$HOME/.local/bin" "$XDG_STATE_HOME"
+    # Its own hattr-link and hc, as an install would put them.
+    for b in hattr-link hc herdr-core; do [[ -x $real/.local/bin/$b ]] && ln -sf "$real/.local/bin/$b" "$HOME/.local/bin/$b"; done
+    nohup "$bin" >"$root/app.log" 2>&1 </dev/null &
+    echo $! >"$root/pid"
+    echo "Fresh Hattr up (pid $(cat "$root/pid")); home $HOME"
+    ;;
+  hc) shift; exec hc "$@" ;;
+  down)
+    [[ -f $root/pid ]] && kill "$(cat "$root/pid")" 2>/dev/null || true
+    hc server stop >/dev/null 2>&1 || true
+    rm -rf "$root"
+    echo "Fresh Hattr is gone"
+    ;;
+  *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac
