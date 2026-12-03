@@ -12,8 +12,8 @@ Writes to HATTR only:
     move: cores are separate; panes open shells in their folders)
   - remote spaces need nothing: HATTR reaches the same core on each machine
     and sees the same spaces, like a second Herdr screen
-  - with --by-machine: one yayla per machine (Ana keeps this Mac), each
-    showing only its machine
+  - with --by-machine: one yayla per machine no yayla shows yet, each
+    showing only its machine (the rest stays in the Herdr yayla)
 
 Default is a dry run that prints the plan; --apply does it.
   scripts/hattr-import-herdr [--dev] [--by-machine] [--apply]
@@ -23,7 +23,6 @@ import json
 import os
 import subprocess
 import sys
-import time
 
 HOME = os.path.expanduser("~")
 p = argparse.ArgumentParser()
@@ -127,7 +126,7 @@ for s in local:
     tabs = ", ".join(f"{t.get('name') or i + 1}×{len(panes(t.get('root', {}))) + 1}" for i, t in enumerate(s.get("tabs", [])))
     print(f"  {name or '(unnamed)':<20} {s.get('folder') or '~'}  tabs: {tabs}")
 if args.by_machine:
-    print("Yaylas: Ana = this Mac; " + ", ".join(m["name"] for m in src_machines) + " = one each")
+    print("Yaylas: " + ", ".join(m["name"] for m in src_machines) + " = one each (unless a yayla shows it already)")
 
 if not args.apply:
     print("\nNothing changed. Run again with --apply.")
@@ -138,6 +137,24 @@ try:
     do("yayla.list")
 except SystemExit:
     sys.exit("HATTR isn't running: open it first.")
+
+if args.by_machine:
+    # Matched by the machines a yayla shows, never by its name; made before
+    # the machines are added, so they don't also join the shown yayla.
+    book = do("yayla.list")
+    taken = {y["name"].lower() for y in book}
+    for m in src_machines:
+        if any(not y.get("herdr") and m["name"] in y["machines"] for y in book):
+            continue
+        if len(book) >= 10:
+            break
+        label, i = m["name"][:10], 2
+        while label.lower() in taken:
+            label, i = m["name"][:10 - len(str(i))] + str(i), i + 1
+        taken.add(label.lower())
+        book.append({"name": label, "machines": [m["name"]]})
+        do("yayla.new", name=label, local=False, machines=[m["name"]], focus=False)
+        print("  + yayla", label)
 
 for m in plan_m:
     argv = ["hc", "machine", "add"]
@@ -163,19 +180,4 @@ for s in local:
             do("pane.split", direction=direction)
     print("  + space", name or s.get("folder"))
 
-if args.by_machine:
-    time.sleep(1)
-    book = do("yayla.list")
-    ana = next(y for y in book if y["default"])
-    for m in src_machines:
-        label = m["name"][:10]
-        y = next((y for y in book if y["name"] == label), None)
-        if y is None:
-            do("yayla.new", name=label, focus=False)
-            y = next(y for y in do("yayla.list") if y["name"] == label)
-        do("yayla.edit", id=y["id"], local=False)
-        do("yayla.machine", id=y["id"], machine=m["name"], shown=True)
-        do("yayla.machine", id=ana["id"], machine=m["name"], shown=False)
-        print("  + yayla", label)
-    do("yayla.select", id=ana["id"])
 print("Done.")

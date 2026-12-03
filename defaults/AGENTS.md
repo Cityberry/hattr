@@ -785,10 +785,12 @@ The main ones:
   With no `argv`, the target core chooses that machine's default shell (PowerShell 7 when available on Windows).
 - Yaylas (HATTR): groups of spaces and machines; a screen shows one yayla, and
   space lists, numbers and `space.next`/`space.prev` count only its spaces.
-  `yayla.list`, `yayla.new {name?, color?, icon?, focus?}` (at most 10, names up to 10 characters), `yayla.select {index | id}`,
+  `yayla.list`, `yayla.new {name?, color?, icon?, local?, machines?, picked?, focus?}` (at most 10, unique names up to 10 characters; it answers `{yayla: id}`), `yayla.select {index | id}`,
   `yayla.next`, `yayla.prev`, `yayla.edit {id?, name?, short?, color?, icon?, local?}`,
-  `yayla.remove {id}` (its spaces go to the default yayla), `yayla.machine {id?,
+  `yayla.remove {id}`, `yayla.machine {id?,
   machine, shown}`, `space.yayla {id?, yayla}`. A new space joins the shown yayla.
+  The yayla `herdr` is always there: it can't be removed or renamed, shows every
+  space no other yayla shows (so none gets lost), and raises no badge.
   Mods read `yaylas()`; the `yayla` mod is the rail on the right (`cmd-ctrl-1..9`). `yayla.pick --space <id> --picked true` puts one space (any machine) in a yayla, shown only there; `yaylaSpaces()` lists every space with the yaylas showing it. Each yayla's own settings are `yaylas/<id>.json` over settings.json, key by key (machines are shared). `yayla.import` opens "Import from Herdr": it reads Herdr on this Mac (machines, local spaces), shows what it found, and adds them here when the person confirms; Herdr itself is never written to.
 - Tabs: `tab.new {name?, space?, folder?, argv?, task?, focus?}` (argv: an
   agent to run, task: its first message). Agents run in your interactive

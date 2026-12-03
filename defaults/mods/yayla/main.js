@@ -32,6 +32,9 @@ export default class Yayla extends View {
     const list = yaylas();
     const editing = p.id ? list.find(y => y.id === p.id) : null;
     this.id = editing?.id ?? null;
+    // Herdr is always there and shows what no other yayla shows: only its
+    // look and its picked spaces change.
+    this.herdr = Boolean(editing?.herdr);
     this.name = editing?.name ?? "";
     const used = new Set(list.map(y => y.color));
     this.color = editing?.color ?? PALETTE.find(c => !used.has(c)) ?? PALETTE[0];
@@ -61,7 +64,7 @@ export default class Yayla extends View {
     this.handle = cx.focus_handle();
     this.list = list;
     // Which machines this yayla shows (machines themselves are shared).
-    this.local = editing?.local ?? true;
+    this.local = editing?.local ?? false;
     this.picked = new Set(editing?.machines ?? []);
     // Spaces picked one by one (from any machine): they show only here.
     this.spaces = new Set(editing?.picked ?? []);
@@ -79,8 +82,8 @@ export default class Yayla extends View {
   saveMachines(id) {
     const before = this.list.find(y => y.id === id);
     const at = { id };
-    if ((before?.local ?? true) !== this.local) run("yayla.edit", { ...at, local: this.local });
-    for (const m of this.machines ?? []) {
+    if (!this.herdr && (before?.local ?? false) !== this.local) run("yayla.edit", { ...at, local: this.local });
+    for (const m of this.herdr ? [] : this.machines ?? []) {
       const was = before?.machines.includes(m) ?? false;
       if (was !== this.picked.has(m)) run("yayla.machine", { ...at, machine: m, shown: this.picked.has(m) });
     }
@@ -131,6 +134,10 @@ export default class Yayla extends View {
   save() {
     const name = this.name.trim();
     if (!name) { this.error = "Give it a name"; return; }
+    if (this.list.some(y => y.id !== this.id && y.name.toLowerCase() === name.toLowerCase())) {
+      this.error = `There is already a yayla called ${name}`;
+      return;
+    }
     if (!this.id && yaylas().length >= 10) { this.error = "At most 10 yaylas: remove one first"; return; }
     const p = props();
     closeOverlay(p.overlay);
@@ -193,15 +200,18 @@ export default class Yayla extends View {
       .child(h_flex().items_center().gap(10)
         .child(div().text_size(15).font_semibold().child(this.id ? "Edit yayla" : "New yayla"))
         .child(preview).child(div().flex_1()).child(div().text_size(11).text_color(t.dim).child("Esc")))
-      .child(h_flex().justify_between().child(label("Name")).child(div().pt(16).pb(7).text_size(11)
-        .text_color(count >= MAX_NAME ? t.blocked : t.dim).child(`${count}/${MAX_NAME}`)))
-      .child(Input.new(this.input).h(36).px(10).rounded(9).border_1().border_color(this.error ? t.blocked : t.input)
-        .bg(t.background).text_size(12.8).text_color(t.foreground))
-      .when(Boolean(this.error), el => el.child(div().pt(6).text_size(11.5).text_color(t.blocked).child(this.error)))
+      .when(this.herdr, el => el.child(div().pt(12).text_size(12.5).text_color(t.muted).line_height("19px")
+        .child("Herdr shows every space no other yayla shows, so none gets lost. It is always here, can't be removed or renamed, and shows no badge.")))
+      .when(!this.herdr, el => el
+        .child(h_flex().justify_between().child(label("Name")).child(div().pt(16).pb(7).text_size(11)
+          .text_color(count >= MAX_NAME ? t.blocked : t.dim).child(`${count}/${MAX_NAME}`)))
+        .child(Input.new(this.input).h(36).px(10).rounded(9).border_1().border_color(this.error ? t.blocked : t.input)
+          .bg(t.background).text_size(12.8).text_color(t.foreground))
+        .when(Boolean(this.error), el => el.child(div().pt(6).text_size(11.5).text_color(t.blocked).child(this.error))))
       .child(label("Color"))
       .child(h_flex().gap(4).flex_wrap().children(PALETTE.map(swatch)))
-      .child(label("Machines it shows"))
-      .child(h_flex().gap(6).flex_wrap().children([[null, "This Mac", "monitor"], ...(this.machines ?? []).map(m => [m, m, "server"])].map(([m, text, icon]) => {
+      .when(!this.herdr, el => el.child(label("Machines it shows")))
+      .when(!this.herdr, el => el.child(h_flex().gap(6).flex_wrap().children([[null, "This Mac", "monitor"], ...(this.machines ?? []).map(m => [m, m, "server"])].map(([m, text, icon]) => {
         const on = m === null ? this.local : this.picked.has(m);
         return h_flex().id(`ym-${m ?? "local"}`).h(28).px(10).gap(6).items_center().rounded(7).cursor_pointer()
           .border_1().border_color(on ? this.color : t.input).bg(on ? `${this.color}26` : t.background)
@@ -214,7 +224,7 @@ export default class Yayla extends View {
           })
           .child(svg(`mods/workspace-chrome/${icon}.svg`).size(13).text_color(on ? this.color : t.dim))
           .child(text);
-      })))
+      }))))
       .child(label("Spaces picked one by one (from any machine; they show only here)"))
       .child(this.spacePicker(t))
       .child(label("Icon"))
@@ -224,15 +234,12 @@ export default class Yayla extends View {
         .child(Input.new(this.emoji).w(56).h(30).px(8).rounded(7).border_1().border_color(t.input)
           .bg(t.background).text_size(14)))
       .when(!this.confirming, el => el.child(h_flex().pt(20).gap(8).items_center()
-        .when(Boolean(this.id), el => el.child(button("yd-remove", "Remove", "danger", (_e, cx) => this.askRemove(cx))))
+        .when(Boolean(this.id) && !this.herdr, el => el.child(button("yd-remove", "Remove", "danger", (_e, cx) => this.askRemove(cx))))
         .child(div().flex_1())
         .child(button("yd-cancel", "Cancel", null, () => closeOverlay(p.overlay)))
         .child(button("yd-save", this.id ? "Save" : "Create", "primary", () => this.save()))))
       .when(Boolean(this.confirming), el => {
-        const main = this.list.find(y => y.default && y.id !== this.id) ?? this.list.find(y => y.id !== this.id);
-        const what = main
-          ? `Its spaces move to ${main.name}. Nothing is closed.`
-          : "It's the last one: a new yayla called YAYLA takes its place with every space.";
+        const what = "Spaces no other yayla shows go back to Herdr. Nothing is closed.";
         return el.child(v_flex().mt(20).p(12).gap(10).rounded(9).border_1().border_color(t.blocked).bg(`${t.blocked}14`)
           .child(div().text_size(12.5).font_medium().child(`Remove ${this.name.trim() || "this yayla"}?`))
           .child(div().text_size(12).text_color(t.muted).child(what))

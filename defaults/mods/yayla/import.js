@@ -5,7 +5,7 @@
 //                 running Herdr (`Herdr ls`), since the doc leaves most empty
 // Writes to HATTR only: the same machines in its core, the local spaces again
 // (same folder, name, tabs, panes; running programs don't move), and with
-// "one yayla per machine" a yayla for each machine. Remote spaces need
+// "one yayla per machine" a yayla for each machine no yayla shows yet. Remote spaces need
 // nothing: HATTR reaches the same core on each machine and sees them.
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -79,10 +79,32 @@ export class Importer {
     this.notify();
   }
 
+  // A yayla per machine, matched by the machines it shows (never by name):
+  // a machine some yayla already turns on gets none. Made before the
+  // machines are added, so they don't also join the shown yayla.
+  yaylaPerMachine() {
+    const book = yaylas();
+    const names = new Set(book.map(y => y.name.toLowerCase()));
+    let count = book.length;
+    for (const m of this.machines) {
+      if (book.some(y => !y.herdr && y.machines.includes(m.name))) continue;
+      if (count >= 10) break;
+      const cut = n => [...m.name].slice(0, n).join("");
+      let label = cut(10);
+      for (let i = 2; names.has(label.toLowerCase()); i++) label = cut(10 - String(i).length) + i;
+      names.add(label.toLowerCase());
+      count++;
+      run("yayla.new", { name: label, local: false, machines: [m.name], focus: false });
+      this.log.push(`+ yayla ${label}`);
+    }
+  }
+
   async apply(cx) {
     this.state = "working";
     this.notify();
     try {
+      if (this.byMachine) this.yaylaPerMachine();
+      await cx.sleep(300);
       for (const m of this.machines.filter(m => m.add)) {
         const args = ["machine", "add"];
         if (m.via) args.push("--via", m.via, "--name", m.name);
@@ -101,29 +123,6 @@ export class Importer {
           for (const direction of splits(tab.root)) run("pane.split", { direction });
         });
         this.log.push(`+ ${s.name || s.folder}`);
-      }
-      if (this.byMachine) {
-        // Machines just added join the shown yayla; give each its own.
-        await cx.sleep(1500);
-        const book = yaylas();
-        const main = book.find(y => y.default);
-        for (const m of this.machines) {
-          const label = [...m.name].slice(0, 10).join("");
-          if (book.length >= 10) break;
-          if (!book.some(y => y.name === label)) {
-            run("yayla.new", { name: label, focus: false });
-            book.push({ name: label });
-          }
-        }
-        await cx.sleep(500);
-        for (const m of this.machines) {
-          const y = yaylas().find(y => y.name === [...m.name].slice(0, 10).join(""));
-          if (!y || y.default) continue;
-          run("yayla.edit", { id: y.id, local: false });
-          run("yayla.machine", { id: y.id, machine: m.name, shown: true });
-          if (main) run("yayla.machine", { id: main.id, machine: m.name, shown: false });
-          this.log.push(`+ yayla ${y.name}`);
-        }
       }
       this.state = "done";
     } catch (e) {
@@ -158,7 +157,7 @@ export class Importer {
           .child(h_flex().size(16).items_center().justify_center().rounded(4).border_1()
             .border_color(this.byMachine ? t.accent : t.input).bg(this.byMachine ? t.accent : t.background)
             .text_size(11).font_bold().text_color(t.accent_foreground).child(this.byMachine ? "✓" : ""))
-          .child(div().text_size(12.5).child("One yayla per machine (this Mac stays in the first)")));
+          .child(div().text_size(12.5).child("One yayla per machine (what none shows stays in Herdr)")));
     } else {
       body.children(this.log.map(l => div().text_size(12).text_color(t.muted).child(l)))
         .when(this.state === "working", el => el.child(div().pt(6).text_size(12.5).text_color(t.muted).child("Importing…")))
