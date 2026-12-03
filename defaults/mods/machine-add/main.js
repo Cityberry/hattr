@@ -9,6 +9,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView } from "gpui-base";
 import { hc, exec, home, readTextFile, theme, props, closeOverlay } from "herdr";
+import { Cloud } from "./cloud.js";
 
 const I = (name) => `mods/workspace-chrome/${name}.svg`;
 const shellArg = (target) => /^[a-z0-9_@%+=:,./-]+$/i.test(target) ? target : "'" + target.replace(/'/g, "'\\''") + "'";
@@ -75,6 +76,16 @@ export default class MachineAdd extends View {
     this.macs = {}; // target -> { name, core } for an added Mac
     this.opened = {};
     this.handle = cx.focus_handle();
+    // HATTR: ssh (Herdr's way), or through Cloudflare with no open port:
+    // a .hattr file, or a server set up from zero. Others open it on a tab
+    // with mod.open {name: "machine-add", props: {mode: "file" | "server", ssh?, name?, file?}}.
+    const asked = props()?.mode;
+    this.mode = ["file", "server"].includes(asked) ? asked : "ssh";
+    this.cloud = new Cloud(() => cx.notify(), () => this.hosts);
+    if (props()?.ssh) this.cloud.sshInput.set_value(String(props().ssh));
+    if (props()?.name) this.cloud.nameInput.set_value(String(props().name));
+    if (props()?.file) this.cloud.file = String(props().file);
+    this.gates = {}; // target -> true: the server runs a hattr-gate too
     cx.spawn(async (cx) => {
       this.hosts = await parseConfig(await readTextFile(`${home()}/.ssh/config`).catch(() => null));
       await this.refresh();
@@ -153,8 +164,10 @@ export default class MachineAdd extends View {
   async checkMac(target) {
     const m = this.added.find((x) => x.target === target || x.name === target);
     if (!m) return;
-    const r = await exec("sh", ["-c", 'uname; command -v herdr-core || echo "$HOME/.local/bin/herdr-core"'], { on: m.name }).catch(() => null);
-    const [os, core] = (r?.stdout ?? "").trim().split("\n");
+    const r = await exec("sh", ["-c", 'uname; command -v herdr-core || echo "$HOME/.local/bin/herdr-core"; [ -x "$HOME/.local/bin/hattr-gate" ] && echo hattr-gate'], { on: m.name }).catch(() => null);
+    const [os, core, gate] = (r?.stdout ?? "").trim().split("\n");
+    // HATTR: the kind of core there: Herdr's alone, or with a hattr-gate.
+    if (gate === "hattr-gate") this.gates[target] = true;
     if (os === "Darwin") this.macs[target] = { name: m.name, core: core ?? "~/.local/bin/herdr-core" };
   }
 
@@ -287,6 +300,8 @@ export default class MachineAdd extends View {
       )
       .when(typeof st === "string" && st !== "adding", (el) => el.child(div().px(35).pb(6).child(this.message(t, target))))
       .when(Boolean(this.macs[target]), (el) => el.child(this.macCard(t, target)))
+      .when(Boolean(this.gates[target]), (el) => el.child(div().px(35).pb(6).text_size(12).line_height("17px").text_color(t.muted)
+        .child("Hattr core: this server also runs a hattr-gate. Add it from its .hattr file instead and it needs no open port, ssh included.")))
       .when(machine?.keeps_running_after_logout === false, el => el.child(this.logoutCard(t, machine)));
   }
 
@@ -303,14 +318,32 @@ export default class MachineAdd extends View {
       .bg(t.popover)
       .text_color(t.foreground)
       .child(h_flex().items_center().child(div().flex_1().text_size(15).font_semibold().child("Add a machine")).child(div().id("ma-esc").px(6).py(2).rounded(5).text_size(11).text_color(t.dim).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => this.close()).child("Esc")))
-      .child(
-        div()
-          .pt(6)
-          .text_size(12.8)
-          .line_height("19px")
-          .text_color(t.muted)
-          .child("A VPS, a Mac mini, a box at home: Hattr reaches it over ssh, and agents there keep running while your laptop sleeps."),
-      )
+      .child(this.tabs(t))
+      .when(this.mode !== "ssh", (el) => el.child(div().pt(14).child(this.mode === "file" ? this.cloud.renderFile(t) : this.cloud.renderServer(t))))
+      .when(this.mode === "ssh", (el) => el.child(this.sshBody(t, hosts)));
+  }
+
+  // HATTR: how the machine is reached.
+  tabs(t) {
+    const tab = (id, label, sub) => {
+      const on = this.mode === id;
+      return v_flex().id(`ma-tab-${id}`).flex_1().min_w(0).px(10).py(8).gap(2).rounded(8).border_1()
+        .border_color(on ? t.accent : t.input).when(on, (el) => el.bg(t.accent + "10"))
+        .cursor_pointer().hover((s) => s.border_color(on ? t.accent : t.ring))
+        .on_click((_e, cx) => { this.mode = id; cx.notify(); })
+        .child(div().text_size(12.8).font_medium().text_color(t.foreground).child(label))
+        .child(div().text_size(11.5).text_color(t.dim).child(sub));
+    };
+    return h_flex().pt(12).gap(8)
+      .child(tab("ssh", "Over ssh", "Herdr core: ssh stays open"))
+      .child(tab("file", "From a .hattr file", "Hattr core: no open port"))
+      .child(tab("server", "Set up a server", "Hattr core, from zero"));
+  }
+
+  sshBody(t, hosts) {
+    return v_flex().w_full().min_h(0).flex_shrink(1)
+      .child(div().pt(14).text_size(12.8).line_height("19px").text_color(t.muted)
+        .child("A VPS, a Mac mini, a box at home: Hattr reaches it over ssh, and agents there keep running while your laptop sleeps."))
       .child(div().pt(16).pb(6).text_size(11.5).font_medium().text_color(t.dim).child(hosts.length ? "From your ssh config" : "Your ssh config lists no hosts"))
       .child(
         v_flex()

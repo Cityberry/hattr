@@ -141,7 +141,11 @@ Kararlar:
   (Free hesap) uçtan uca denendi: dev Hattr'da makine "connected", 5 MB ~6 sn.
   Elle kurulum adımları: `crates/hattr-tunnel/README.md`. Test kaynakları silindi.
 Adımlar: 5a-0 Workers VPC + WebSocket denemesi → 5a gate + istemci (CF yolu)
-→ 5b desktop onboarding (core seçimi, dosya içe aktarma, core tespiti)
+→ 5b ✅ (2026-12-03) Add a machine'da 3 sekme: Over ssh (Herdr core) / From a .hattr
+  file / Set up a server (Hattr core; Cloudflare girişi, hesap seçimi, ilerleme).
+  Welcome 2. sayfada "Keep your servers closed?" kartı; Settings › Machines'te
+  core türü; ssh ile eklenende hattr-gate varsa not. `mod.open` artık `props` alıyor.
+  Dev'de UI'dan uçtan uca denendi (VM + Free CF), sonra temizlendi
 → 5c ✅ (2026-12-03) `scripts/hattr-server add NAME --ssh '…'` / `rm`; Mac'teki Lima
   VM'i `hattr-vps` (Ubuntu arm64) üzerinde uçtan uca denendi: makine connected,
   `hc exec`/`run` çalışıyor, reboot sonrası kendiliğinden geri bağlandı, yeniden
