@@ -270,6 +270,7 @@ fn build_herdr_stub(state: Rc<RefCell<StubState>>) -> HostModule {
             "updates",
             json!({
                 "app": { "version": "0.1.18", "updates": false, "ready": null },
+                "hattr": { "version": "0.4.5", "commit": null, "repo": null },
                 "core": { "version": "0.1.22", "ready": null, "managed": null, "error": null, "updating": false },
                 "checked": 1700000000,
                 "checks": false,

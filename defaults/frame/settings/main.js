@@ -1092,16 +1092,67 @@ export default class Settings extends View {
               ? [result, check("st-check-core")]
               : ["Not checked: a build from source looks for no updates.", null];
     return v_flex().w_full().gap(26)
-      .child(this.group(t, "Hattr", [
-        this.row(t, `Hattr ${u.app.version}`, app[0], h_flex().max_w_full().flex_wrap().gap(8)
-          .child(this.button(t, "st-whats-new", "What's new", () => { closeOverlay(props()?.overlay); run("app.whats_new"); }))
-          .when(Boolean(app[1]), (el) => el.child(app[1]))),
-      ]))
+      .child(this.hattrUpdates(t, u, primary))
       .child(this.group(t, "herdr-core", [
         this.row(t, `herdr-core ${c.version ?? ""}`, core[0], core[1] ?? div()),
       ], "Hattr looks for both every hour and tells you in the corner. herdr-core runs your terminals, so they keep running through its updates."));
   }
 
+
+  // Hattr: built from its own repo. "Check now" fetches GitHub (Hattr's
+  // commits, and Herdr's upstream ones to sync later); "Update" pulls and
+  // builds with scripts/install-hattr-macos, then a restart switches.
+  hattrUpdates(t, u, primary) {
+    const h = u.hattr ?? {};
+    const st = this.hattr ?? (this.hattr = { state: "idle" });
+    const shell = (line, timeout = 60000) => exec("/bin/sh", ["-c",
+      `export PATH="$HOME/.cargo/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"; cd "$HATTR_REPO_DIR" && ${line}`.replace("$HATTR_REPO_DIR", h.repo ?? "")], { timeout });
+    const check = (cx) => {
+      st.state = "checking";
+      st.error = null;
+      cx.notify();
+      cx.spawn(async (cx) => {
+        try {
+          const r = await shell(`git fetch -q origin && git fetch -q upstream; echo "$(git rev-list --count ${h.commit}..origin/hattr/main) $(git rev-list --count ${h.commit}..upstream/master 2>/dev/null || echo 0)"`);
+          if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim() || "git failed");
+          const [mine, herdr] = r.stdout.trim().split(/\s+/).map(Number);
+          Object.assign(st, { state: "checked", mine, herdr, at: Date.now() });
+        } catch (e) { Object.assign(st, { state: "failed", error: String(e?.message ?? e) }); }
+        cx.notify();
+      });
+    };
+    const update = (cx) => {
+      st.state = "building";
+      cx.notify();
+      cx.spawn(async (cx) => {
+        try {
+          const r = await shell("git pull -q --ff-only origin hattr/main && scripts/install-hattr-macos 2>&1 | tail -3", 600000);
+          if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().split("\n").pop() || "the build failed");
+          st.state = "built";
+        } catch (e) { Object.assign(st, { state: "failed", error: String(e?.message ?? e) }); }
+        cx.notify();
+      });
+    };
+    const built = h.commit ? `Hattr ${h.version} · ${h.commit}` : `Hattr ${h.version} (dev build)`;
+    const [text, action] = !h.repo
+      ? ["A dev build: it updates with scripts/hattr-dev.", null]
+      : st.state === "checking" ? ["Checking GitHub\u2026", null]
+      : st.state === "building" ? ["Pulling and building\u2026 about two minutes. Your terminals keep running.", null]
+      : st.state === "built" ? ["The new Hattr is built. Restart to switch; your terminals keep running.", primary("st-hattr-restart", "Restart Hattr", () => run("app.restart"))]
+      : st.state === "failed" ? [`Couldn't update: ${st.error}`, this.button(t, "st-hattr-check", "Try again", (_e, cx) => check(cx))]
+      : st.state === "checked" && st.mine > 0
+        ? [`${st.mine} new commit${st.mine === 1 ? "" : "s"} on GitHub.`, primary("st-hattr-update", "Update", (_e, cx) => update(cx))]
+        : st.state === "checked" ? ["Up to date with GitHub.", this.button(t, "st-hattr-check", "Check now", (_e, cx) => check(cx))]
+        : ["Built from your repo. Check GitHub for new commits.", this.button(t, "st-hattr-check", "Check now", (_e, cx) => check(cx))];
+    const herdr = st.state === "checked" && st.herdr > 0
+      ? `Herdr has ${st.herdr} new commit${st.herdr === 1 ? "" : "s"} since this build: ask your agent to bring them into Hattr.`
+      : `Built on Herdr ${u.app.version}.`;
+    return this.group(t, "Hattr", [
+      this.row(t, built, text, h_flex().max_w_full().flex_wrap().gap(8)
+        .child(this.button(t, "st-whats-new", "What's new", () => { closeOverlay(props()?.overlay); run("app.whats_new"); }))
+        .when(Boolean(action), (el) => el.child(action))),
+    ], herdr);
+  }
 
   // Privacy --------------------------------------------------------------
 
@@ -1135,6 +1186,10 @@ export default class Settings extends View {
     const on = s ? s.setting : this.person.telemetry !== false;
     const at = (secs) => new Date(secs * 1000).toLocaleString();
     const why = s?.off_because ? `Off for now: ${s.off_because} is set where Hattr started.` : null;
+    // Hattr: only Herdr's release builds send; this one never does.
+    if (s && !s.sends) return this.group(t, "Usage data", [
+      this.row(t, "Hattr sends no usage data", "Nothing about how you use it leaves this computer. (Herdr's own release builds send an anonymous daily report; Hattr is built without it.)", div()),
+    ]);
     const rows = [
       this.row(
           t,
