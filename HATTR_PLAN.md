@@ -95,7 +95,10 @@ Kural: etiketsiz space, Ana o makineyi gösteriyorsa Ana'da; değilse o makineyi
   makineler sadece "nereden seçer" listesi. Diyalogda alt liste sadece üstte seçili
   makinelerin space'leri, makine başlığına tıklayınca katlanır. İkon yoksa rastgele.
   yayla.json v2: v1'in makine bazlı yaylaları, space'ler yüklendikçe seçime çevrilir.
-- Faz 4.5 — Branding (logo, app ikonu, metinlerdeki ad): sonraki oturum.
+- Faz 4.5 — Branding ✅ (2026-12-03): logo = gece zemininde yayla renkli üç sırt,
+  en üst sırtın zirvelerinde > biçimli kar (assets/icons/hattr-icon.svg, HATTR.icns,
+  uygulama içi frame/welcome/herdr.png). Ad metinlerde "Hattr" (Herdr gibi);
+  görünen yerler değişti, komut açıklamaları/loglar upstream'deki gibi. App: ~/Applications/Hattr.app.
 - `yaylas/<id>.json` settings.json'ın üstüne anahtar anahtar; Settings'te "Settings for: All yaylas | <yayla>" (Look/Keyboard/Alerts). Makineler ortak.
 - Yayla diyaloğu: makine seçimi + tek tek space seçimi (`yayla.pick`, yerel, uzağa yazmaz), silmede onay, son yayla silinirse "YAYLA".
 - Sol alt makine menüsü sadece yaylanın makineleri.

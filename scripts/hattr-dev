@@ -19,7 +19,7 @@ case ${1:-up} in
     mkdir -p "$HERDR_APP_HOME"
     nohup "$bin" >"$root/app.log" 2>&1 </dev/null &
     echo $! >"$root/pid"
-    echo "HATTR dev up (pid $(cat "$root/pid"), log $root/app.log)"
+    echo "Hattr dev up (pid $(cat "$root/pid"), log $root/app.log)"
     ;;
   restart)
     [[ -f $root/pid ]] && kill "$(cat "$root/pid")" 2>/dev/null || true
@@ -33,7 +33,7 @@ case ${1:-up} in
     [[ -f $root/pid ]] && kill "$(cat "$root/pid")" 2>/dev/null || true
     hc server stop >/dev/null 2>&1 || true
     rm -rf "$root"
-    echo "HATTR dev is gone"
+    echo "Hattr dev is gone"
     ;;
   *) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
