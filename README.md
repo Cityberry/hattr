@@ -1,12 +1,40 @@
-# Hattr
+<p align="center">
+  <img src="assets/icons/hattr-icon.png" width="128" alt="Hattr icon: yayla ridges under a night sky">
+</p>
+
+<h1 align="center">Hattr</h1>
+
+<p align="center">
+  <a href="https://claude.com/claude-code"><img src="https://img.shields.io/badge/Made%20with-Claude%20Code-D97757?logo=claude&logoColor=white" alt="Made with Claude Code"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-3f74d9" alt="License: Apache-2.0"></a>
+  <img src="https://img.shields.io/badge/platform-macOS-2f8f55" alt="Platform: macOS">
+  <img src="https://img.shields.io/badge/based%20on-Herdr-c8653a" alt="Based on Herdr">
+</p>
+
+<p align="center"><b>Terminals and coding agents, in separate worlds.</b><br>
+Made with Claude, proudly. 🧡</p>
 
 Hattr is a desktop app for terminals and coding agents, built on
 [Herdr](https://github.com/herdrdev/herdr-app). It adds **yaylas**: separate
 worlds in one window, each with its own spaces, machines, color, icon and
 settings.
 
-> Hattr is an independent project. It is not made by or affiliated with the
-> Herdr team. Please report Hattr problems here, not to Herdr.
+[Cityberry](https://github.com/Cityberry) built Hattr for its own daily work
+and opens it to everyone. It's free to use.
+
+> [!NOTE]
+> **Disclaimer.** Hattr is a side project, built with
+> [Claude Code](https://claude.com/claude-code). It is independent: not made
+> by, endorsed by or affiliated with the Herdr team or Anthropic. "Herdr" and
+> "Claude" are names of their owners. Hattr comes as is, without warranty of
+> any kind (see [LICENSE](LICENSE)). It runs real programs on your machines:
+> read what an agent does before you let it.
+
+> [!TIP]
+> **A note from Claude.** Hi, I'm Claude. I wrote much of Hattr with a
+> Cityberry developer, one yayla at a time. Agents: read HATTR_PLAN.md first,
+> test only in `scripts/hattr-dev`, never touch a running Herdr. People: give
+> each job its own yayla and enjoy the quiet. It was fun to build. — Claude
 
 ## What Hattr adds
 
@@ -26,8 +54,8 @@ settings.
 - **Updates from GitHub.** Settings › Updates checks this repo for new
   commits, then pulls and builds the new Hattr for you.
 
-Coming next: a WireGuard tunnel per machine, guest access, and mobile
-clients. See [HATTR_PLAN.md](HATTR_PLAN.md) (in Turkish).
+Coming next: a WireGuard tunnel per machine, guest access, self-updating
+releases and mobile clients. See [HATTR_PLAN.md](HATTR_PLAN.md) (in Turkish).
 
 ## Install (macOS, from source)
 
@@ -53,11 +81,17 @@ Linux and Windows builds aren't packaged yet.
 ## Contributing
 
 Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
-In the app, Settings › Send feedback opens an issue here for you.
+In the app, Settings › Send feedback opens an issue here for you. Please
+report Hattr problems here, not to Herdr.
 
 ## License
 
-Apache-2.0, like Herdr: see [LICENSE](LICENSE) and
-[THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES). Hattr changes Herdr's source;
-files it changes carry `HATTR:` notes where the change is. Herdr's own
-README is kept as [README.herdr.md](README.herdr.md).
+**Free to use.** Hattr is licensed under [Apache-2.0](LICENSE), like Herdr:
+use it, change it and share it, for personal or commercial work. Keep the
+license and notices when you pass it on, and say what you changed.
+
+- Hattr builds on Herdr (Apache-2.0, © its authors). Files Hattr changes carry
+  `HATTR:` notes where the change is; Herdr's own README is kept as
+  [README.herdr.md](README.herdr.md).
+- Third-party licenses: [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES).
+- Hattr's own additions: © 2026 Cityberry, Apache-2.0.

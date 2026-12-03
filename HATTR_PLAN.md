@@ -118,6 +118,9 @@ Kural: etiketsiz space, Ana o makineyi gösteriyorsa Ana'da; değilse o makineyi
   sadece `attach` (view-only'de `observe` zorlanır), `read`, `events` iletir, yayla/space kapsamına filtreler.
 - Hızlı alternatif MVP: `authorized_keys` + `restrict,pty,expiry-time,command=` ile tek pane paylaşımı.
 - Faz 5 ile: misafire sadece sshd/gateway portuna izinli kısıtlı WireGuard peer.
+- **Self-update + core güncellemesi** (kullanıcı notu 2026-12-03): Hattr kendini
+  repodan derlemeden güncelleyebilsin (imzalı release / indirme), herdr-core
+  güncellemesiyle birlikte düşün. Şimdilik Ayarlar › Updates: GitHub'dan çek + derle.
 
 ### Faz 7 — Mobil (iOS/iPadOS/Android)
 - Kaynak upstream'de yok. Mobil istemci gateway'e (Faz 6) WebSocket/TLS ile bağlanır; core yerel socket'te kalır.
