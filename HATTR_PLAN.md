@@ -121,7 +121,7 @@ Kararlar:
      Workers VPC (beta) + kullanıcının `*.workers.dev` Worker'ı tünele özel
      binding ile ulaşır → domain/port yok. WebSocket bu yoldan geçiyor mu:
      DENEME GEREKİYOR (Faz 5a-0). Olmazsa: kendi domain'ini bağla.
-  2. Mevcut WireGuard VPN'ine Hattr içinden ayrı peer olarak katılma
+  2. ~~Mevcut WireGuard VPN'ine ayrı peer~~ İPTAL: tek yol Cloudflare (2026-12-03)
      (boringtun + smoltcp, root/TUN yok; sistem VPN'i ile aynı key olmaz).
   Her iki yolda iç katmanda uçtan uca şifreleme (CF içeriği göremez).
 - Eşleşme: kurulumun verdiği şifreli dosya + parola.
@@ -154,7 +154,12 @@ Adımlar: 5a-0 Workers VPC + WebSocket denemesi → 5a gate + istemci (CF yolu)
   VPC service + relay'i kurar, token'ı alır; sunucuya ssh/kopya ile cloudflared +
   hattr-gate (root'suz, systemd --user) kurar, pair eder, `.hattr` + parolayı verir.
   Linux için hazır hattr-gate binary'leri (GitHub release).
-→ 5d mevcut VPN'e peer olarak katılma.
+→ ~~5d mevcut VPN'e peer~~ İPTAL (2026-12-03, kullanıcı kararı): tek yol Cloudflare.
+→ 5e kurulum akışı: ilk açılışta zorunlu "Sadece bu Mac / Sunucularım da (mobil de)".
+  Uzakta CF hesabı + wrangler zorunlu; Homebrew/Node/Rust+Zig/CF girişi sırayla
+  kontrol edilir, Hattr eksikleri kurar (brew install node, wrangler login), hesap
+  seçtirir (shared "hattr.setup"). Herdr varsa aktarma sayfası, yoksa sıfırdan.
+  Cevap yoksa Welcome her açılışta gelir. README: Why Hattr + Getting started.
 İş modeli (ayrı konu, en son): ücretsiz = kendi CF hesabın; ayda $5 = biz
 alt alan adı + VPS + yönetilen tünel veririz.
 Son faz (yan iş): ultralite **hattr-os** — sadece Hattr + Chrome, çok hızlı.

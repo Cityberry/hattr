@@ -36,6 +36,63 @@ and opens it to everyone. It's free to use.
 > test only in `scripts/hattr-dev`, never touch a running Herdr. People: give
 > each job its own yayla and enjoy the quiet. It was fun to build. — Claude
 
+## Why Hattr
+
+| | Herdr | Hattr |
+|---|---|---|
+| Separate worlds in one window | one list of spaces | **yaylas**: work, personal, a client, each with its own spaces, look and alerts |
+| Reaching a server | ssh, so port 22 stays open | **through your own Cloudflare**: nothing on the server is open, not even ssh |
+| Setting a server up | install by hand, then add it | **one click**: Hattr installs everything there and adds it |
+| Another Mac, the same server | ssh keys on each Mac | a `.hattr` file + passphrase, revocable one by one |
+
+Hattr runs next to Herdr and never over it. If Herdr is on your Mac, the
+welcome offers to bring its machines and spaces over. If it isn't, you start
+fresh.
+
+## Getting started
+
+The first time Hattr opens, it asks one question: **how will you use it?**
+Setup can't be skipped. Until you answer, the welcome comes back at every start.
+
+### Only this Mac (local)
+
+Your terminals and agents run on this Mac, in herdr-core in the background.
+
+- **What you need:** nothing beyond the install below.
+- **Steps:** pick *Only this Mac* and you're done.
+
+### My servers too (remote; soon also the phone)
+
+Agents keep running on your servers while your Mac sleeps. Hattr reaches each
+server through your own Cloudflare account. The server dials out, so it needs
+no open port.
+
+What you need, in order. The welcome checks each one and installs or logs in
+for you:
+
+| | Why | Hattr does |
+|---|---|---|
+| Homebrew | installs Node | asks you to install it from [brew.sh](https://brew.sh) (it needs your password) |
+| Node.js | runs wrangler, Cloudflare's own tool | `brew install node` |
+| Rust and Zig | build hattr-gate for your servers | already there if you built Hattr |
+| A Cloudflare account | the tunnel to your servers. Free plan, no domain | `wrangler login`: you allow it once in the browser, then pick the account |
+
+Then **Add a machine › Set up a server**:
+
+1. Give it how ssh reaches the server and a name.
+2. Hattr builds hattr-gate for the server and creates a tunnel, a relay and a
+   VPC service on your Cloudflare account.
+3. It installs hattr-gate and cloudflared on the server as user services
+   (no root), pairs this Mac, and adds the server.
+4. You get a `.hattr` file and a passphrase. Use them to add the same server on
+   another Mac: *Add a machine › From a .hattr file*.
+
+ssh is used once, for step 3. Afterwards you can close it. In a terminal, the
+same steps are `scripts/hattr-server add NAME --ssh 'ssh me@host'`; the
+details are in [crates/hattr-tunnel](crates/hattr-tunnel/README.md).
+
+You can change your answer later: Settings › Machines › *Setup*.
+
 ## What Hattr adds
 
 - **Yaylas.** A yayla shows the spaces you pick into it, from any machine:
@@ -53,13 +110,9 @@ and opens it to everyone. It's free to use.
   by side.
 - **Updates from GitHub.** Settings › Updates checks this repo for new
   commits, then pulls and builds the new Hattr for you.
-- **Servers with no open port.** Reach a server's herdr-core through your own
-  free Cloudflare account: no inbound port, no domain, end-to-end encrypted.
-  One command: `scripts/hattr-server add myserver --ssh 'ssh me@host'`
-  ([details](crates/hattr-tunnel/README.md)).
+- **Servers with no open port.** See [Getting started](#getting-started).
 
-Coming next: adding servers from inside the app, joining your WireGuard VPN, guest
-access, self-updating releases and mobile clients. See [HATTR_PLAN.md](HATTR_PLAN.md) (in Turkish).
+Coming next: guest access, self-updating releases and the phone. See [HATTR_PLAN.md](HATTR_PLAN.md) (in Turkish).
 
 ## Install (macOS, from source)
 

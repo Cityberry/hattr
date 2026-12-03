@@ -3,10 +3,10 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar } from "gpui-base";
 import { spaces, run, theme, props, closeOverlay, setShared, shared, hc, appHome, home, readTextFile, writeTextFile, settings, layout, keys, window } from "herdr";
+import { Setup, setup, remote } from "./setup.js";
 
 const I = (name) => `frame/welcome/${name}.svg`;
 const W = (name) => `mods/workspace-chrome/${name}.svg`;
-const PAGES = 4;
 // HATTR: the app home differs per install (~/.config/hattr-app).
 const ask = () => `Read ${appHome().replace(home(), "~")}/AGENTS.md, then tell me what you can change in Hattr.`;
 const APPEARANCES = [
@@ -88,6 +88,10 @@ export default class Welcome extends View {
     this.machines = [];
     this.copied = null;
     this.appearance = null;
+    // HATTR: the setup question and what remote needs (setup.js).
+    this.setup = new Setup(() => cx.notify());
+    cx.spawn(async () => this.setup.findHerdr());
+    if (remote()) cx.spawn(async () => this.setup.checkAll());
     this.handle = cx.focus_handle();
     this.handle.focus();
     // It opens while the window is still starting, which takes the keyboard
@@ -102,7 +106,7 @@ export default class Welcome extends View {
     });
     // Machines added meanwhile (the Add a machine dialog) appear.
     cx.timer.every(3000, (cx) => {
-      if (this.page !== 2) return;
+      if (this.pageId() !== "servers") return;
       cx.spawn(async (cx) => {
         await this.loadMachines();
         cx.notify();
@@ -120,8 +124,31 @@ export default class Welcome extends View {
   }
 
   done(outcome) {
-    setShared("frame.welcomed", outcome);
+    // HATTR: setup isn't optional: closed before it's done, the welcome comes
+    // back at the next start (frame.welcomed stays unset).
+    if (this.setupDone()) setShared("frame.welcomed", outcome);
     closeOverlay(props().overlay);
+  }
+
+  setupDone() {
+    return Boolean(setup().use) && this.setup.ready();
+  }
+
+  // HATTR: the pages depend on the answers: what remote needs and the
+  // servers only for remote; Herdr's import only when Herdr is here.
+  pages() {
+    return ["why", "use", ...(remote() ? ["needs"] : []), ...(this.setup.herdr ? ["herdr"] : []), ...(remote() ? ["servers"] : []), "panels", "yours"];
+  }
+
+  pageId() {
+    const list = this.pages();
+    return list[Math.min(this.page, list.length) - 1];
+  }
+
+  // Next waits for an answer, and for remote's needs.
+  blocked() {
+    const id = this.pageId();
+    return (id === "use" && !setup().use) || (id === "needs" && !this.setup.ready());
   }
 
   start() {
@@ -333,10 +360,30 @@ export default class Welcome extends View {
       .child(this.feature(t, "bot", "Agents tell you when they need you", "A ring while one works, \u201cNeeds you\u201d when it asks something, a sound when it finishes."))
       .child(this.feature(t, "messages", "Agents can start helpers", "They show up under the agent that started them. Click one to watch it."))
       .child(this.feature(t, "layers", "Your other machines, in the same window", "A server or a Mac mini runs its own herdr-core, so its agents keep going even while this laptop sleeps."))
+      .child(this.feature(t, "layers", "Servers that stay closed", "Hattr reaches your servers through your own Cloudflare account. Nothing on them is open to the internet, not even ssh. Herdr needs ssh open."))
       .child(this.feature(t, "folder", "Yaylas: one window, separate worlds", "A yayla holds its own spaces and machines: work, personal, a client. Switch with \u2318\u2303 1\u20139 or the names beside Files and Changes; a red count shows which one needs you. Click the shown yayla's name to give it a color and an icon."))
       .child(div().h(1).bg(t.border))
       .child(h_flex().gap(10).items_center().child(div().w(84).text_size(13).text_color(t.muted).child("Appearance")).child(this.segment(t, APPEARANCES, this.appearance, (v, cx) => this.setAppearance(v, cx))))
-      .child(h_flex().gap(10).items_center().child(div().w(84).text_size(13).text_color(t.muted).child("Size")).child(this.sizeControl(t)))
+      .child(h_flex().gap(10).items_center().child(div().w(84).text_size(13).text_color(t.muted).child("Size")).child(this.sizeControl(t)));
+  }
+
+  // HATTR: the setup pages.
+  pageUse(t) {
+    return v_flex().gap(18)
+      .child(this.title(t, "How will you use Hattr?", "Hattr is Herdr with yaylas and servers that stay closed. Pick one; the next steps follow from it."))
+      .child(this.setup.useChoice(t, (text) => this.para(t, text)));
+  }
+
+  pageNeeds(t) {
+    return v_flex().gap(18)
+      .child(this.title(t, "What Hattr needs for your servers", "Hattr sets up each server through your own Cloudflare account: a tunnel goes out from the server, so nothing on it has to be open. Install what's missing here, in order."))
+      .child(this.setup.needs(t))
+      .child(this.para(t, "Why Cloudflare? Its tunnel lets the server dial out, and the free plan covers it, with no domain. Hattr encrypts end to end on top, so Cloudflare carries bytes it can't read."));
+  }
+
+  pageHerdr(t) {
+    return v_flex().gap(18)
+      .child(this.title(t, "Herdr is on this Mac", "Hattr runs next to it, with its own settings and its own herdr-core session: the two never touch each other's spaces."))
       .child(this.comingFromHerdr(t));
   }
 
@@ -357,7 +404,7 @@ export default class Welcome extends View {
   pageTwo(t) {
     return v_flex()
       .gap(18)
-      .child(this.title(t, "Add your other machines", "Pick a host from your ssh config. Hattr connects, installs herdr-core there if it's missing, and lists that machine in the sidebar with its own spaces."))
+      .child(this.title(t, "Add your servers", "Set a server up from zero (Hattr uses ssh once, then it can be closed), or add one from the .hattr file it gave you. Each shows in the sidebar with its own spaces."))
       .child(
         v_flex()
           .rounded(12)
@@ -383,25 +430,13 @@ export default class Welcome extends View {
               .text_color(t.accent)
               .hover((s) => s.bg(t.hover))
               .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-              .on_click(() => run("mod.open", { name: "machine-add" }))
+              .on_click(() => run("mod.open", { name: "machine-add", props: { mode: "server" } }))
               .child(svg(W("plus")).size(15))
-              .child("Add a machine"),
+              .child("Set up a server"),
           ),
       )
-      .child(this.serverKinds(t))
+      .child(h_flex().child(this.button(t, "w-cf-file", "I have a .hattr file", false, () => run("mod.open", { name: "machine-add", props: { mode: "file" } }))))
       .child(this.para(t, "Not now? Add machine is in the machine menu at the bottom of the sidebar."));
-  }
-
-  // HATTR: the two ways to reach a server: ssh (Herdr core), or through
-  // your Cloudflare with no open port on it (Hattr core: herdr-core + hattr-gate).
-  serverKinds(t) {
-    const open = (mode) => () => run("mod.open", { name: "machine-add", props: { mode } });
-    return v_flex().gap(10).p(16).rounded(12).border_1().border_color(t.border).bg(t.raised)
-      .child(div().text_size(13.5).font_semibold().text_color(t.foreground).child("Keep your servers closed?"))
-      .child(this.para(t, "Over ssh is Herdr's way: ssh stays open on the server. With a Hattr core, Hattr reaches the server through your own Cloudflare account (free, no domain) and nothing on it is open to the internet."))
-      .child(h_flex().gap(8).flex_wrap()
-        .child(this.button(t, "w-cf-file", "I have a .hattr file", false, open("file")))
-        .child(this.button(t, "w-cf-server", "Set up a server", false, open("server"), "arrow-right")));
   }
 
   panelCard(t, p) {
@@ -522,7 +557,9 @@ export default class Welcome extends View {
 
   render() {
     const t = theme();
+    const PAGES = this.pages().length;
     const go = (page, cx) => {
+      if (page > this.page && this.blocked()) return;
       this.page = Math.max(1, Math.min(PAGES, page));
       cx.notify();
     };
@@ -594,7 +631,7 @@ export default class Welcome extends View {
               .overflow_y_scroll()
               // Padding inside, not on the scroll area: there it counts as
               // content and a page that fits still shows a bar.
-              .child(div().px(22).pt(22).pb(20).child([this.pageOne, this.pageTwo, this.pageThree, this.pageFour][this.page - 1].call(this, t))),
+              .child(div().px(22).pt(22).pb(20).child({ why: this.pageOne, use: this.pageUse, needs: this.pageNeeds, herdr: this.pageHerdr, servers: this.pageTwo, panels: this.pageThree, yours: this.pageFour }[this.pageId()].call(this, t))),
           )
           .child(Scrollbar.vertical("w-body").mode("always").absolute().inset_0()),
       )
@@ -613,7 +650,7 @@ export default class Welcome extends View {
           .when(this.page > 1, (el) => el.child(this.button(t, "w-back", "Back", false, (_e, cx) => go(this.page - 1, cx))))
           .child(
             this.page < PAGES
-              ? this.button(t, "w-next", this.page === 2 && !this.machines.length ? "Not now" : "Next", true, (_e, cx) => go(this.page + 1, cx), "arrow-right")
+              ? this.button(t, "w-next", this.pageId() === "servers" && !this.machines.length ? "Not now" : "Next", !this.blocked(), (_e, cx) => go(this.page + 1, cx), "arrow-right")
               : this.button(t, "w-start", spaces().length ? "Done" : "Open a space", true, () => this.start(), "arrow-right"),
           ),
       );
