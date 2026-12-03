@@ -1,8 +1,22 @@
 import { View, div, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea } from "gpui-base";
-import { theme, props, closeOverlay, feedbackPreview, feedbackPasteImage, feedbackPickImages, feedbackAttachImages, feedbackClearImages, sendFeedback } from "herdr";
+import { theme, props, closeOverlay, feedbackPreview, feedbackPasteImage, feedbackPickImages, feedbackAttachImages, feedbackClearImages, sendFeedback, exec, updates } from "herdr";
 
 const MAX_SHOTS = 3;
+// Hattr: feedback opens a new issue in its public repo (nothing is sent from
+// here; the person reads it on GitHub first).
+const REPO = "Cityberry/hattr";
+
+function issueUrl(message) {
+  const h = updates().hattr ?? {};
+  const text = message.trim();
+  const title = text.split("\n")[0].slice(0, 80);
+  const about = `\n\n---\nHattr ${h.version ?? "?"}${h.commit ? ` (${h.commit})` : ""}`;
+  let body = text;
+  // Browsers take about 8 KB of address: shorten a long message.
+  while (encodeURIComponent(body + about).length > 6500) body = body.slice(0, Math.floor(body.length * 0.9)) + "…";
+  return `https://github.com/${REPO}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body + about)}`;
+}
 
 export default class Feedback extends View {
   init(_props, cx) {
@@ -65,6 +79,12 @@ export default class Feedback extends View {
 
   send(body, cx) {
     if (this.sending || this.sent) return;
+    if (!feedbackPreview("", "", 0).available) {
+      exec("open", [issueUrl(this.message.value())])
+        .then(() => { this.sent = true; cx.notify(); })
+        .catch((e) => { this.error = String(e?.message ?? e); cx.notify(); });
+      return;
+    }
     this.sending = true;
     this.error = null;
     cx.notify();
@@ -80,7 +100,8 @@ export default class Feedback extends View {
     const t = theme();
     const preview = feedbackPreview(this.message.value(), this.email.value(), this.shots.length);
     const body = preview.body;
-    const disabled = !preview.available || this.sending || !this.message.value().trim();
+    const github = !preview.available;
+    const disabled = this.sending || !this.message.value().trim();
     const label = (text) => div().text_size(13).text_color(t.muted).child(text);
     const field = (el) => el.w_full().p(10).rounded(7).border_1().border_color(t.border).bg(t.background).text_color(t.foreground).text_size(14);
     return v_flex().id("feedback").track_focus(this.handle).w_full().min_h(0).h(650).bg(t.popover)
@@ -93,11 +114,14 @@ export default class Feedback extends View {
       .on_key_down((e, cx) => { if (e.key === "escape") { this.close(); cx.stop_propagation(); } })
       // The title drags the window; everything below keeps its presses (selecting text).
       .child(div().flex_none().px(24).py(18).cursor_grab().text_size(19).font_semibold().text_color(t.foreground).child("Send feedback"))
-      .when(!preview.available, (el) => el.child(div().flex_none().px(24).pb(12).text_size(13).text_color(t.accent).child("This build was made from source and doesn't send feedback. Use a release build.")))
+      .when(github, (el) => el.child(div().flex_none().px(24).pb(12).text_size(13).text_color(t.muted).line_height("18px").child(`Send opens a new issue at github.com/${REPO} with your message. You read it there before it goes, and it's public. Add screenshots on that page.`)))
       .child(v_flex().id("feedback-body").on_mouse_down("left", (_e, cx) => cx.stop_propagation()).flex_1().flex_shrink(1).min_h(0).overflow_y_scrollbar().px(24).gap(10)
         .when(props()?.from === "agent", (el) => el.child(div().p(10).rounded(7).bg(t.raised).text_color(t.accent).text_size(14).child("Drafted by an agent: read it before sending")))
-        .when(this.sent, (el) => el.child(div().py(20).text_size(16).text_color(t.foreground).child("Sent. Thanks for helping us improve Herdr.")))
-        .when(!this.sent, (el) => el
+        .when(this.sent, (el) => el.child(div().py(20).text_size(16).text_color(t.foreground).child(github ? "Opened on GitHub: finish the issue there. Thanks!" : "Sent. Thanks for helping us improve Herdr.")))
+        .when(!this.sent && github, (el) => el
+          .child(label("Your message: the first line becomes the title."))
+          .child(field(Textarea.new(this.message)).h(220)))
+        .when(!this.sent && !github, (el) => el
           .child(label("Your message (up to 4000 characters). Paste or drop screenshots, up to 3."))
           .child(field(Textarea.new(this.message)).h(130))
           .child(this.shots_row(t))
@@ -109,6 +133,6 @@ export default class Feedback extends View {
       .when(Boolean(this.error), (el) => el.child(div().flex_none().px(24).pt(10).text_size(13).text_color(t.accent).child(this.error)))
       .child(h_flex().flex_none().px(24).py(16).gap(10).justify_end().on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .child(this.button(t, "feedback-cancel", this.sent ? "Done" : "Cancel", () => this.close()))
-        .when(!this.sent, (el) => el.child(this.button(t, "feedback-send", this.sending ? "Sending…" : "Send", (_e, cx) => this.send(body, cx), true, disabled))));
+        .when(!this.sent, (el) => el.child(this.button(t, "feedback-send", this.sending ? "Sending…" : github ? "Open on GitHub" : "Send", (_e, cx) => this.send(body, cx), true, disabled))));
   }
 }
