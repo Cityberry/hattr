@@ -783,7 +783,7 @@ The main ones:
   `space.close {id?, confirmed?}`, `space.rename {id?, name}` ("": Herdr's name again),
   `space.move {id, index}`, `space.select {index | id}`, `space.next`, `space.prev`.
   With no `argv`, the target core chooses that machine's default shell (PowerShell 7 when available on Windows).
-- Yaylas (HATTR): groups of spaces and machines; a screen shows one yayla, and
+- Yaylas (Hattr): groups of spaces and machines; a screen shows one yayla, and
   space lists, numbers and `space.next`/`space.prev` count only its spaces.
   `yayla.list`, `yayla.new {name?, color?, icon?, local?, machines?, picked?, take?, focus?}` (`take`: machines whose spaces it picks as they load) (at most 10, unique names up to 10 characters; it answers `{yayla: id}`), `yayla.select {index | id}`,
   `yayla.next`, `yayla.prev`, `yayla.edit {id?, name?, short?, color?, icon?, local?}`,

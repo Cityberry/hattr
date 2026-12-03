@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>HATTR</title>
+  <desc>Yayla ridges in the yayla colors, snow on the top peaks.</desc>
+  <defs>
+    <clipPath id="t"><rect x="64" y="64" width="896" height="896" rx="192"/></clipPath>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2436"/><stop offset="1" stop-color="#0f141e"/></linearGradient>
+  </defs>
+  <g clip-path="url(#t)">
+    <rect x="64" y="64" width="896" height="896" fill="url(#sky)"/>
+    <path d="M64 700 L330 380 L470 540 L610 330 L960 720 L960 960 L64 960 Z" fill="#3f74d9"/>
+    <path d="M330 380 L400.0 460.0 L330 424 L263.5 460.0 Z" fill="#f4efe6"/>
+    <path d="M610 330 L681.8 410.0 L610 374 L556.7 410.0 Z" fill="#f4efe6"/>
+    <path d="M64 790 L260 590 L430 720 L640 520 L960 800 L960 960 L64 960 Z" fill="#c8653a"/>
+    <path d="M64 870 L360 700 L560 820 L760 690 L960 860 L960 960 L64 960 Z" fill="#2f8f55"/>
+  </g>
+</svg>

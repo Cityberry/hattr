@@ -6,11 +6,11 @@ Reads Herdr (never writes to it):
   - local spaces: the "herdr-app" doc in that core (doc.get), names from a
                   running Herdr (`herdr-app ls`) when it is open
 
-Writes to HATTR only:
-  - the same machines (target, --via, --session) in HATTR's core
+Writes to Hattr only:
+  - the same machines (target, --via, --session) in Hattr's core
   - local spaces again, same folder/name/tabs/panes (running programs don't
     move: cores are separate; panes open shells in their folders)
-  - remote spaces need nothing: HATTR reaches the same core on each machine
+  - remote spaces need nothing: Hattr reaches the same core on each machine
     and sees the same spaces, like a second Herdr screen
   - with --by-machine: one yayla per machine no yayla shows yet, each
     showing only its machine (the rest stays in the Herdr yayla)
@@ -27,7 +27,7 @@ import sys
 HOME = os.path.expanduser("~")
 p = argparse.ArgumentParser()
 p.add_argument("--from-session", default="default", help="Herdr's hc session (read only)")
-p.add_argument("--dev", action="store_true", help="import into the isolated dev run, not HATTR.app")
+p.add_argument("--dev", action="store_true", help="import into the isolated dev run, not Hattr.app")
 p.add_argument("--by-machine", action="store_true", help="one yayla per machine")
 p.add_argument("--apply", action="store_true", help="do it (default: print the plan)")
 args = p.parse_args()
@@ -38,7 +38,7 @@ if args.dev:
     app = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "target", "debug", "herdr-app")
 else:
     target = {"HC_SESSION": "hattr", "HERDR_APP_HOME": f"{HOME}/.config/hattr-app", "HERDR_APP_ID": "hattr"}
-    app = f"{HOME}/Applications/HATTR.app/Contents/MacOS/HATTR"
+    app = f"{HOME}/Applications/Hattr.app/Contents/MacOS/Hattr"
 if target["HC_SESSION"] == args.from_session:
     sys.exit("refusing: source and target are the same core session")
 
@@ -115,7 +115,7 @@ names = herdr_names()
 local = [s for s in doc.get("spaces", []) if not s.get("machine")]
 
 plan_m = [m for m in src_machines if m["name"] not in have]
-print(f"Herdr ({args.from_session}) → HATTR ({target['HC_SESSION']}){'' if args.apply else '  [dry run]'}")
+print(f"Herdr ({args.from_session}) → Hattr ({target['HC_SESSION']}){'' if args.apply else '  [dry run]'}")
 print("Machines:")
 for m in src_machines:
     state = "already there" if m["name"] not in [x["name"] for x in plan_m] else "add"
@@ -132,11 +132,11 @@ if not args.apply:
     print("\nNothing changed. Run again with --apply.")
     sys.exit(0)
 
-# ---- write (HATTR only) ----
+# ---- write (Hattr only) ----
 try:
     do("yayla.list")
 except SystemExit:
-    sys.exit("HATTR isn't running: open it first.")
+    sys.exit("Hattr isn't running: open it first.")
 
 if args.by_machine:
     # Matched by the machines a yayla shows, never by its name; made before

@@ -3,10 +3,10 @@
 //   machines      HC_SESSION=default hc machine ls --json
 //   local spaces  the "herdr-app" doc in that core (doc.get); names from a
 //                 running Herdr (`Herdr ls`), since the doc leaves most empty
-// Writes to HATTR only: the same machines in its core, the local spaces again
+// Writes to Hattr only: the same machines in its core, the local spaces again
 // (same folder, name, tabs, panes; running programs don't move), and with
 // "one yayla per machine" a yayla for each machine no yayla shows yet. Remote spaces need
-// nothing: HATTR reaches the same core on each machine and sees them.
+// nothing: Hattr reaches the same core on each machine and sees them.
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { exec, hc, home, run, yaylas } from "herdr";
@@ -49,7 +49,7 @@ export class Importer {
       const own = (await sh('printf %s "$HC_SESSION"')).stdout ?? "";
       if (!own || own === FROM) {
         this.state = "failed";
-        this.error = `This app runs on Herdr's core session (${own || "default"}): open HATTR from its app or \`hattr-app\`, then import.`;
+        this.error = `This app runs on Herdr's core session (${own || "default"}): open Hattr from its app or \`hattr-app\`, then import.`;
         this.notify();
         return;
       }
