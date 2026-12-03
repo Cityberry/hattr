@@ -26,6 +26,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 repo=$PWD
 WRANGLER=(npx -y wrangler@4.170.0)
+export WRANGLER_SEND_METRICS=false # Hattr sends no usage data, nor does wrangler for it
 link_home=${HATTR_LINK_HOME:-$HOME/.config/hattr-link}
 
 say() { printf '\033[1m›\033[0m %s\n' "$*" >&2; }

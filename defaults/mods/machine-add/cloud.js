@@ -9,7 +9,7 @@ import { v_flex, h_flex, InputState, Input, TextView } from "gpui-base";
 import { exec, hc, home, pickFiles, readTextFile, shared, updates } from "herdr";
 
 const I = (name) => `mods/workspace-chrome/${name}.svg`;
-const WRANGLER = "npx -y wrangler@4.170.0";
+const WRANGLER = "WRANGLER_SEND_METRICS=false npx -y wrangler@4.170.0"; // Hattr sends no usage data, nor does wrangler for it
 const sh = (line, args = [], timeout = 120000) => exec("sh", ["-c", line, "sh", ...args], { timeout });
 const nameOf = (s) => String(s ?? "").toLowerCase().replace(/^.*@/, "").replace(/\.hattr$/, "").split(/[./:]/)[0]
   .replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "").slice(0, 31);
