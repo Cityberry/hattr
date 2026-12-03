@@ -6,7 +6,7 @@ import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, shared, setShared } from "herdr";
 
-export const WRANGLER = "npx -y wrangler@4.170.0";
+export const WRANGLER = "WRANGLER_SEND_METRICS=false npx -y wrangler@4.170.0"; // Hattr sends no usage data, nor does wrangler for it
 const W = (name) => `mods/workspace-chrome/${name}.svg`;
 const sh = (line, timeout = 120000) => exec("sh", ["-c", line], { timeout });
 const ZIG = '"${ZIG:-$HOME/.local/zig/zig-aarch64-macos-0.16.0/zig}"';
@@ -19,13 +19,13 @@ const save = (patch) => setShared("hattr.setup", { ...setup(), ...patch });
 // can, how to fix itself.
 const NEEDS = [
   { id: "brew", title: "Homebrew", why: "Installs Node for you.",
-    check: "command -v brew", fix: null, help: "Install it from brew.sh (it asks for your Mac password), then check again." },
+    check: "command -v brew || [ -x /opt/homebrew/bin/brew ] || [ -x /usr/local/bin/brew ]", fix: null, help: "Install it from brew.sh (it asks for your Mac password), then check again." },
   { id: "node", title: "Node.js", why: "Runs wrangler, Cloudflare's own tool. Nothing else uses it.",
-    check: "command -v npx", fix: "brew install node" },
+    check: "command -v npx", fix: "PATH=/opt/homebrew/bin:/usr/local/bin:$PATH brew install node" },
   { id: "build", title: "Rust and Zig", why: "Build hattr-gate for your servers. You have them if you built Hattr.",
     check: `command -v cargo >/dev/null && [ -x ${ZIG} ]`, fix: null, help: "Install what scripts/install-hattr-macos needs (see the README), then check again." },
   { id: "cloudflare", title: "Cloudflare account", why: "Your servers are reached through it, with no open port. The free plan is enough; no domain.",
-    check: `${WRANGLER} whoami 2>&1`, fix: `${WRANGLER} login`, fixLabel: "Log in to Cloudflare" },
+    check: `${WRANGLER} whoami </dev/null 2>&1`, slow: "Getting Cloudflare's tool (the first time takes about a minute)…", fix: `${WRANGLER} login`, fixLabel: "Log in to Cloudflare" },
 ];
 
 export class Setup {
@@ -125,7 +125,7 @@ export class Setup {
       .on_click(action).child(label);
     const right = ok ? h_flex().gap(5).items_center().text_size(12).text_color(t.ansi2).child(svg(W("circle-check")).size(13)).child("Ready")
       : busy ? h_flex().gap(6).items_center().text_size(12).text_color(t.muted).child(svg(W("spinner")).size(12).text_color(t.working).spin(900))
-        .child(st === "fixing" ? (n.id === "cloudflare" ? "Waiting for the browser…" : "Installing…") : "Checking…")
+        .child(st === "fixing" ? (n.id === "cloudflare" ? "Waiting for the browser…" : "Installing…") : (n.slow ?? "Checking…"))
       : st === "waiting" ? div().text_size(12).text_color(t.dim).child("After the one above")
       : n.fix ? button(`w-fix-${n.id}`, n.fixLabel ?? "Install", true, (_e, cx) => cx.spawn(async () => this.fix(n)))
       : button(`w-recheck-${n.id}`, "Check again", false, (_e, cx) => cx.spawn(async () => this.checkAll()));
