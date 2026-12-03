@@ -1,0 +1,229 @@
+#!/bin/bash
+# HATTR: puts a server behind your own Cloudflare (free plan is enough), with
+# no open port and no domain, and adds it to Hattr. Run on the Mac.
+#
+#   scripts/hattr-server add NAME --ssh 'ssh me@1.2.3.4'   set it all up
+#   scripts/hattr-server rm  NAME [--ssh '...']            take it all down
+#
+# The only permission step is `npx wrangler login` (once, in the browser).
+# ssh is used once, to set the server up; afterwards Hattr reaches it through
+# Cloudflare and the server needs no open port at all (ssh can be closed too).
+#
+# Options:
+#   --account ID   Cloudflare account, when your login sees more than one
+#   --hc 'CMD'     the hc that gets the machine (default: hc with $HC_SESSION;
+#                  never Herdr's own default session)
+#   --no-add       don't add the machine; just print the command
+#   --out DIR      where NAME.hattr goes (default: here); its passphrase is
+#                  printed: use both to add this server to another Mac
+#
+# What it makes (all named hattr-NAME / hattr-relay-NAME):
+#   Cloudflare: a tunnel, a Workers VPC service, a relay Worker on workers.dev
+#   server:     ~/.local/bin/{cloudflared,hattr-gate}, ~/.config/hattr-gate,
+#               systemd user units hattr-gate + hattr-tunnel (no root)
+#   Mac:        ~/.config/hattr-link/NAME.json (+ NAME.cf: what to remove later)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+repo=$PWD
+WRANGLER=(npx -y wrangler@4.170.0)
+link_home=${HATTR_LINK_HOME:-$HOME/.config/hattr-link}
+
+say() { printf '\033[1m›\033[0m %s\n' "$*" >&2; }
+die() { printf 'hattr-server: %s\n' "$*" >&2; exit 1; }
+w() { "${WRANGLER[@]}" "$@"; }
+
+cmd=${1:-}; name=${2:-}
+[[ $cmd == add || $cmd == rm ]] && [[ -n $name ]] || { sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
+[[ $name =~ ^[a-z0-9][a-z0-9-]{0,30}$ ]] || die "NAME: lowercase letters, digits and -, up to 31"
+shift 2
+ssh_cmd=""; account=${CLOUDFLARE_ACCOUNT_ID:-}; hc_cmd=""; add=1; out=$PWD
+while (($#)); do
+  case $1 in
+    --ssh) ssh_cmd=$2; shift 2 ;;
+    --account) account=$2; shift 2 ;;
+    --hc) hc_cmd=$2; shift 2 ;;
+    --no-add) add=0; shift ;;
+    --out) out=$2; shift 2 ;;
+    *) die "unknown option $1" ;;
+  esac
+done
+state="$link_home/$name.cf"
+on_server() { $ssh_cmd "$@"; }
+
+# --- Cloudflare account -------------------------------------------------------
+pick_account() {
+  [[ -n $account ]] && return
+  [[ -f $state ]] && { account=$(sed -n 's/^account=//p' "$state"); [[ -n $account ]] && return; }
+  local who; who=$(w whoami 2>&1) || true
+  grep -q "You are logged in" <<<"$who" || die "not logged in to Cloudflare: run \`npx wrangler login\` first"
+  local ids; ids=$(grep -oE '│ [0-9a-f]{32} │' <<<"$who" | tr -dc '0-9a-f\n' | sort -u)
+  [[ $(wc -l <<<"$ids") -eq 1 && -n $ids ]] && { account=$ids; return; }
+  grep -E '│' <<<"$who" >&2
+  die "your login sees several accounts: pick one with --account ID"
+}
+
+api() { # METHOD PATH: Cloudflare API with wrangler's own login
+  local token; token=$(w auth token 2>/dev/null | tail -1)
+  curl -fsS -X "$1" -H "Authorization: Bearer $token" "https://api.cloudflare.com/client/v4/accounts/$account$2"
+}
+
+# --- add ----------------------------------------------------------------------
+add_server() {
+  [[ -n $ssh_cmd ]] || die "add needs --ssh 'ssh user@host' (used once, to set the server up)"
+  pick_account
+  export CLOUDFLARE_ACCOUNT_ID=$account
+  mkdir -p "$link_home"; chmod 700 "$link_home"
+  tunnel=""; service=""; url=""
+  [[ -f $state ]] && source "$state"
+
+  say "server: checking ssh"
+  local arch; arch=$(on_server uname -m) || die "ssh failed: $ssh_cmd"
+  case $arch in
+    x86_64|amd64) target=x86_64-unknown-linux-musl; cf_arch=amd64 ;;
+    aarch64|arm64) target=aarch64-unknown-linux-musl; cf_arch=arm64 ;;
+    *) die "server is $arch: only Linux x86_64 and arm64 for now" ;;
+  esac
+  [[ $(on_server uname -s) == Linux ]] || die "server is not Linux"
+
+  say "Mac: building hattr-gate for $arch"
+  export ZIG=${ZIG:-$HOME/.local/zig/zig-aarch64-macos-0.16.0/zig}
+  export PATH=$(dirname "$ZIG"):$HOME/.cargo/bin:$PATH
+  command -v cargo-zigbuild >/dev/null || cargo install cargo-zigbuild --locked >&2
+  rustup target add --toolchain 1.95.0 "$target" >/dev/null 2>&1 || true
+  cargo +1.95.0 zigbuild -q --release -p hattr-tunnel --bin hattr-gate --target "$target" >&2
+  cargo +1.95.0 build -q --release -p hattr-tunnel --bin hattr-link >&2
+  gate_bin="$repo/target/$target/release/hattr-gate"
+  link_bin=$(command -v hattr-link || echo "$repo/target/release/hattr-link")
+
+  if [[ -z $tunnel ]]; then
+    say "Cloudflare: tunnel hattr-$name"
+    tunnel=$(w tunnel create "hattr-$name" 2>&1 | sed -n 's/^ID: *//p')
+    [[ -n $tunnel ]] || die "could not create the tunnel (does hattr-$name exist already? npx wrangler tunnel list)"
+    echo "account=$account" > "$state"; echo "tunnel=$tunnel" >> "$state"
+  fi
+  if [[ -z $service ]]; then
+    say "Cloudflare: VPC service hattr-$name → 127.0.0.1:8790 on the server"
+    service=$(w vpc service create "hattr-$name" --type http --tunnel-id "$tunnel" --ipv4 127.0.0.1 --http-port 8790 2>&1 \
+      | sed -n 's/.*Created VPC service: *//p')
+    [[ -n $service ]] || die "could not create the VPC service"
+    echo "service=$service" >> "$state"
+  fi
+  if [[ -z $url ]]; then
+    say "Cloudflare: relay Worker hattr-relay-$name"
+    local dir; dir=$(mktemp -d)
+    cp crates/hattr-tunnel/relay/index.js "$dir/"
+    cat > "$dir/wrangler.jsonc" <<EOF
+{ "name": "hattr-relay-$name", "main": "index.js", "compatibility_date": "2026-11-01",
+  "account_id": "$account", "workers_dev": true,
+  "vpc_services": [{ "binding": "GATE", "service_id": "$service", "remote": true }] }
+EOF
+    url=$( (cd "$dir" && w deploy 2>&1) | grep -oE 'https://[^ ]+\.workers\.dev' | head -1)
+    rm -rf "$dir"
+    [[ -n $url ]] || die "relay deploy failed (is a workers.dev subdomain set up? dash.cloudflare.com › Workers)"
+    echo "url=$url" >> "$state"
+  fi
+  local token; token=$(api GET "/cfd_tunnel/$tunnel/token" | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"])')
+
+  say "server: installing hattr-gate, cloudflared and their services (no root)"
+  on_server 'mkdir -p ~/.local/bin && cat > ~/.local/bin/.hattr-gate.new && chmod +x ~/.local/bin/.hattr-gate.new && mv -f ~/.local/bin/.hattr-gate.new ~/.local/bin/hattr-gate' < "$gate_bin"
+  on_server "~/.local/bin/hattr-gate init --url '$url' >/dev/null && umask 077 && cat > ~/.config/hattr-gate/tunnel.token" <<<"$token"
+  on_server "CF_ARCH=$cf_arch sh -s" <<'REMOTE'
+set -e
+bin=$HOME/.local/bin
+if ! [ -x "$bin/cloudflared" ]; then
+  curl -fsSL -o "$bin/.cloudflared.new" "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-$CF_ARCH"
+  chmod +x "$bin/.cloudflared.new" && mv -f "$bin/.cloudflared.new" "$bin/cloudflared"
+fi
+units=$HOME/.config/systemd/user; mkdir -p "$units"
+cat > "$units/hattr-gate.service" <<'EOF'
+[Unit]
+Description=hattr-gate: lets paired Hattr apps reach herdr-core (127.0.0.1 only)
+[Service]
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/bin/hattr-gate serve
+Restart=always
+RestartSec=2
+[Install]
+WantedBy=default.target
+EOF
+cat > "$units/hattr-tunnel.service" <<'EOF'
+[Unit]
+Description=Cloudflare Tunnel for hattr-gate (outbound only)
+[Service]
+ExecStart=/bin/sh -c 'exec %h/.local/bin/cloudflared tunnel --no-autoupdate run --token "$(cat %h/.config/hattr-gate/tunnel.token)"'
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=default.target
+EOF
+systemctl --user daemon-reload
+systemctl --user enable -q hattr-gate hattr-tunnel
+systemctl --user restart hattr-gate hattr-tunnel
+# Keep them up after logout (allowed for yourself on most systems).
+loginctl enable-linger "$USER" 2>/dev/null || sudo -n loginctl enable-linger "$USER" 2>/dev/null \
+  || echo "note: could not enable linger; the services stop when you log out (ask root: loginctl enable-linger $USER)" >&2
+REMOTE
+
+  say "server: pairing this Mac"
+  local me; me=$(scutil --get LocalHostName 2>/dev/null | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9-' || true); me=${me:-mac}
+  local paired
+  # First line: the passphrase; then the sealed file (it never stays on the server).
+  paired=$(on_server "~/.local/bin/hattr-gate revoke '$me' >/dev/null 2>&1; cd ~/.config/hattr-gate && ~/.local/bin/hattr-gate pair '$me' --out .pair.hattr | sed -n 's/^passphrase *//p' && cat .pair.hattr && rm -f .pair.hattr")
+  local pass file
+  pass=$(head -1 <<<"$paired"); file="$out/$name.hattr"
+  tail -n +2 <<<"$paired" > "$file"; chmod 600 "$file"
+
+  say "Mac: hattr-link import $name"
+  HATTR_LINK_HOME=$link_home HATTR_PASSPHRASE=$pass "$link_bin" import "$file" --name "$name" >/dev/null
+  say "checking the way there (the tunnel can take a few seconds to come up)"
+  local ok=""
+  for _ in $(seq 1 15); do
+    if ok=$(HATTR_LINK_HOME=$link_home "$link_bin" test "$name" 2>/dev/null); then break; fi
+    ok=""; sleep 2
+  done
+  [[ -n $ok ]] || die "the tunnel doesn't answer yet; on the server: systemctl --user status hattr-gate hattr-tunnel"
+  say "$ok"
+
+  local via="$link_bin $name"
+  [[ $link_home == "$HOME/.config/hattr-link" ]] || via="env HATTR_LINK_HOME=$link_home $via"
+  local hc_line=${hc_cmd:-hc}
+  if ((add)); then
+    if [[ -z $hc_cmd ]] && [[ -z ${HC_SESSION:-} || ${HC_SESSION:-} == default ]]; then
+      add=0; say "not adding: \$HC_SESSION is Herdr's own session; run in Hattr's terminal or pass --hc"
+    else
+      say "Hattr: adding machine $name"
+      $hc_line machine add --via "$via" --name "$name" --install >&2
+    fi
+  fi
+  ((add)) || printf "\nAdd it with:\n  %s machine add --via '%s' --name %s --install\n" "$hc_line" "$via" "$name"
+  cat <<EOF
+
+✓ $name is reachable through Cloudflare, with no open port.
+  For another Mac: $file
+  passphrase:      $pass
+  (send the passphrase another way than the file)
+EOF
+}
+
+# --- rm -----------------------------------------------------------------------
+rm_server() {
+  [[ -f $state ]] || die "no setup recorded for $name ($state)"
+  source "$state"
+  export CLOUDFLARE_ACCOUNT_ID=$account
+  if [[ -n $ssh_cmd ]]; then
+    say "server: stopping and removing hattr-gate and the tunnel service"
+    on_server 'systemctl --user disable --now hattr-gate hattr-tunnel 2>/dev/null; rm -f ~/.config/systemd/user/hattr-gate.service ~/.config/systemd/user/hattr-tunnel.service; systemctl --user daemon-reload; rm -rf ~/.config/hattr-gate ~/.local/bin/hattr-gate ~/.local/bin/cloudflared' || true
+  else
+    say "server untouched (no --ssh): its tunnel stops working once deleted below"
+  fi
+  say "Cloudflare: removing relay, VPC service, tunnel"
+  [[ -n ${url:-} ]] && w delete "hattr-relay-$name" --force >/dev/null 2>&1 || true
+  [[ -n ${service:-} ]] && w vpc service delete "$service" >/dev/null 2>&1 || true
+  if [[ -n ${tunnel:-} ]]; then
+    w tunnel delete "$tunnel" --force >/dev/null 2>&1 || api DELETE "/cfd_tunnel/$tunnel?cascade=true" >/dev/null || true
+  fi
+  rm -f "$state" "$link_home/$name.json"
+  echo "removed $name. In Hattr: hc machine rm $name"
+}
+
+case $cmd in add) add_server ;; rm) rm_server ;; esac

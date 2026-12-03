@@ -55,7 +55,8 @@ and opens it to everyone. It's free to use.
   commits, then pulls and builds the new Hattr for you.
 - **Servers with no open port.** Reach a server's herdr-core through your own
   free Cloudflare account: no inbound port, no domain, end-to-end encrypted.
-  Step by step: [crates/hattr-tunnel](crates/hattr-tunnel/README.md).
+  One command: `scripts/hattr-server add myserver --ssh 'ssh me@host'`
+  ([details](crates/hattr-tunnel/README.md)).
 
 ## Install (macOS, from source)
 

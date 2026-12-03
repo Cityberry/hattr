@@ -19,13 +19,34 @@ Hattr ─ hattr-link ─wss─► your Worker (*.workers.dev) ─► Cloudflare 
   (sealed with scrypt + ChaCha20-Poly1305) and prints its passphrase. Each
   paired Hattr has its own key, and `hattr-gate revoke NAME` cuts it off at once.
 
-> [!NOTE]
-> Coming soon: one command on the Mac (`wrangler login` and Hattr does the rest),
-> and an *Add from file* button in Hattr. Until then, these are the manual steps.
-> Workers VPC is in beta. This setup was tested on the free plan, where WebSocket
-> works and the Worker never hits the CPU limit because it doesn't touch bytes.
+## One command
 
-## Setup from zero
+On the Mac, in the Hattr repo:
+
+```sh
+npx wrangler login                                   # once: the only permission step
+scripts/hattr-server add myserver --ssh 'ssh me@1.2.3.4'
+```
+
+It does everything below. It creates the tunnel, the VPC service and the relay
+on your account. It builds hattr-gate for the server (Linux x86_64 or arm64) and
+installs it with cloudflared as systemd user services (no root). Then it pairs
+this Mac and adds the machine to Hattr, which copies herdr-core there itself.
+ssh is used once, for the setup. Afterwards the server needs no open port, and
+it survives reboots.
+
+- `--account ID`: needed when your login sees more than one Cloudflare account.
+- It also writes `myserver.hattr` and prints a passphrase. Together they add
+  this server to another Mac: `hattr-link import myserver.hattr`.
+- Running it again repairs the setup and re-pairs this Mac.
+- `scripts/hattr-server rm myserver --ssh '…'` removes all of it, on Cloudflare
+  and on the server.
+
+> [!NOTE]
+> Workers VPC is in beta. This setup was tested on the free plan: WebSocket
+> works, and the Worker never hits the CPU limit because it doesn't touch bytes.
+
+## Setup from zero, by hand
 
 You need:
 - a Cloudflare account (free is fine);
