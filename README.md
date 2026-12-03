@@ -53,6 +53,9 @@ and opens it to everyone. It's free to use.
   by side.
 - **Updates from GitHub.** Settings › Updates checks this repo for new
   commits, then pulls and builds the new Hattr for you.
+- **Servers with no open port.** Reach a server's herdr-core through your own
+  free Cloudflare account: no inbound port, no domain, end-to-end encrypted.
+  Step by step: [crates/hattr-tunnel](crates/hattr-tunnel/README.md).
 
 ## Install (macOS, from source)
 

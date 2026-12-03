@@ -9,6 +9,8 @@ export ZIG=${ZIG:-$HOME/.local/zig/zig-aarch64-macos-0.16.0/zig}
 export PATH=$(dirname "$ZIG"):$PATH
 # Stamped into the build: Settings › Updates shows the commit and pulls here.
 HATTR_COMMIT=$(git rev-parse --short HEAD) HATTR_REPO=$PWD cargo +1.95.0 build --release
+# hattr-link: herdr-core's --via for servers behind a hattr-gate (and the gate, for tests here).
+cargo +1.95.0 build --release -p hattr-tunnel
 
 app="$HOME/Applications/Hattr.app"
 # The name was HATTR.app: rename in place (macOS paths ignore case, so go via a temp name).
@@ -58,5 +60,9 @@ export HC_SESSION=hattr HERDR_APP_HOME="\$HOME/.config/hattr-app" HERDR_APP_ID=h
 exec "$app/Contents/MacOS/Hattr" "\$@"
 WRAP
 chmod +x "$HOME/.local/bin/hattr-app"
+for bin in hattr-link hattr-gate; do
+  cp "target/release/$bin" "$HOME/.local/bin/.$bin.new"
+  mv -f "$HOME/.local/bin/.$bin.new" "$HOME/.local/bin/$bin"
+done
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app"
 echo "Installed $app. Quit and reopen Hattr to use the new build."

@@ -1,0 +1,11 @@
+// Copy to wrangler.jsonc and fill in the VPC service id
+// (wrangler vpc service create ... prints it).
+{
+  "name": "hattr-relay-SERVER",
+  "main": "index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "vpc_services": [
+    { "binding": "GATE", "service_id": "VPC_SERVICE_ID", "remote": true }
+  ]
+}
