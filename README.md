@@ -55,9 +55,10 @@ and opens it to everyone. It's free to use.
   commits, then pulls and builds the new Hattr for you.
 - **Servers with no open port.** Reach a server's herdr-core through your own
   free Cloudflare account: no inbound port, no domain, end-to-end encrypted.
-  Step by step: [crates/hattr-tunnel](crates/hattr-tunnel/README.md).
+  One command: `scripts/hattr-server add myserver --ssh 'ssh me@host'`
+  ([details](crates/hattr-tunnel/README.md)).
 
-Coming next: one-command server setup, joining your WireGuard VPN, guest
+Coming next: adding servers from inside the app, joining your WireGuard VPN, guest
 access, self-updating releases and mobile clients. See [HATTR_PLAN.md](HATTR_PLAN.md) (in Turkish).
 
 ## Install (macOS, from source)

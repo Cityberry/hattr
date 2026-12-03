@@ -142,7 +142,11 @@ Kararlar:
   Elle kurulum adımları: `crates/hattr-tunnel/README.md`. Test kaynakları silindi.
 Adımlar: 5a-0 Workers VPC + WebSocket denemesi → 5a gate + istemci (CF yolu)
 → 5b desktop onboarding (core seçimi, dosya içe aktarma, core tespiti)
-→ 5c tek komut kurulum: Mac'te `wrangler login` (tek yetki adımı) → betik tunnel +
+→ 5c ✅ (2026-12-03) `scripts/hattr-server add NAME --ssh '…'` / `rm`; Mac'teki Lima
+  VM'i `hattr-vps` (Ubuntu arm64) üzerinde uçtan uca denendi: makine connected,
+  `hc exec`/`run` çalışıyor, reboot sonrası kendiliğinden geri bağlandı, yeniden
+  çalıştırma ve `rm` temiz. herdr-core'u `machine add --install` kendisi kopyalıyor.
+  Eski plan notu: tek komut kurulum: Mac'te `wrangler login` (tek yetki adımı) → betik tunnel +
   VPC service + relay'i kurar, token'ı alır; sunucuya ssh/kopya ile cloudflared +
   hattr-gate (root'suz, systemd --user) kurar, pair eder, `.hattr` + parolayı verir.
   Linux için hazır hattr-gate binary'leri (GitHub release).
