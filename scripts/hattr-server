@@ -33,7 +33,12 @@ repo=$PWD
 if [[ -s $HOME/.nvm/nvm.sh ]]; then set +eu; source "$HOME/.nvm/nvm.sh" >/dev/null 2>&1; set -eu; fi
 WRANGLER=(npx -y wrangler@4.170.0)
 export WRANGLER_SEND_METRICS=false # Hattr sends no usage data, nor does wrangler for it
-link_home=${HATTR_LINK_HOME:-$HOME/.config/hattr-link}
+# Git for Windows' bash (Hattr on Windows without WSL): hattr-link is the Windows
+# hattr-link.exe, which takes C:/ paths and keeps its home in the profile folder.
+exe=""; case $(uname -s) in MINGW* | MSYS* | CYGWIN*) exe=.exe ;; esac
+native() { if [[ -n $exe ]]; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+home_dir=$HOME; [[ -n $exe && -n ${USERPROFILE:-} ]] && home_dir=$(cygpath -u "$USERPROFILE")
+link_home=${HATTR_LINK_HOME:-$home_dir/.config/hattr-link}
 
 say() { printf '\033[1m›\033[0m %s\n' "$*" >&2; }
 die() { printf 'hattr-server: %s\n' "$*" >&2; exit 1; }
@@ -75,6 +80,10 @@ api() { # METHOD PATH: Cloudflare API with wrangler's own login
 }
 
 sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
+# JSON's .result: Git for Windows has no python3 (Windows' may be a Store stub), Node it has.
+result() { if [[ -n $exe ]]; then node -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>console.log(JSON.parse(s).result))'; else python3 -c 'import json,sys; print(json.load(sys.stdin)["result"])'; fi; }
+# The downloaded gate: on Git for Windows a Linux file is never -x.
+have_gate() { if [[ -n $exe ]]; then [[ -s $gate_bin ]]; else [[ -x $gate_bin ]]; fi; }
 
 # --- add ----------------------------------------------------------------------
 add_server() {
@@ -99,7 +108,7 @@ add_server() {
   local version; version=$(tr -d '[:space:]' < HATTR_VERSION)
   local dl="https://github.com/Cityberry/hattr/releases/download/hattr-v$version" cache="$link_home/.gate"
   gate_bin="$cache/hattr-gate-$version-${target%%-*}"
-  if [[ -z ${HATTR_BUILD:-} && ! -x $gate_bin ]]; then
+  if [[ -z ${HATTR_BUILD:-} ]] && ! have_gate; then
     say "Mac: downloading hattr-gate $version for $arch"
     mkdir -p "$cache"
     local tmp; tmp=$(mktemp -d)
@@ -113,7 +122,7 @@ add_server() {
     fi
     rm -rf "$tmp"
   fi
-  if [[ -n ${HATTR_BUILD:-} || ! -x $gate_bin ]]; then
+  if [[ -n ${HATTR_BUILD:-} ]] || ! have_gate; then
     say "Mac: building hattr-gate for $arch"
     export ZIG=${ZIG:-$HOME/.local/zig/zig-aarch64-macos-0.16.0/zig}
     export PATH=$(dirname "$ZIG"):$HOME/.cargo/bin:$PATH
@@ -125,8 +134,8 @@ add_server() {
     gate_bin="$repo/target/$target/release/hattr-gate"
   fi
   # hattr-link: installed, in a release's bundle (target/release/ there too), or built here.
-  command -v hattr-link >/dev/null || [[ -x target/release/hattr-link ]] || cargo +1.95.0 build -q --release -p hattr-tunnel --bin hattr-link >&2
-  link_bin=$(command -v hattr-link || echo "$repo/target/release/hattr-link")
+  command -v hattr-link$exe >/dev/null || [[ -x target/release/hattr-link$exe ]] || cargo +1.95.0 build -q --release -p hattr-tunnel --bin hattr-link >&2
+  link_bin=$(command -v hattr-link$exe || echo "$repo/target/release/hattr-link$exe")
 
   if [[ -z $tunnel ]]; then
     say "Cloudflare: tunnel hattr-$name"
@@ -155,7 +164,7 @@ EOF
     [[ -n $url ]] || die "relay deploy failed (is a workers.dev subdomain set up? dash.cloudflare.com › Workers)"
     echo "url=$url" >> "$state"
   fi
-  local token; token=$(api GET "/cfd_tunnel/$tunnel/token" | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"])')
+  local token; token=$(api GET "/cfd_tunnel/$tunnel/token" | result)
 
   say "server: installing hattr-gate, cloudflared and their services (no root)"
   on_server 'mkdir -p ~/.local/bin && cat > ~/.local/bin/.hattr-gate.new && chmod +x ~/.local/bin/.hattr-gate.new && mv -f ~/.local/bin/.hattr-gate.new ~/.local/bin/hattr-gate' < "$gate_bin"
@@ -198,7 +207,9 @@ loginctl enable-linger "$USER" 2>/dev/null || sudo -n loginctl enable-linger "$U
 REMOTE
 
   say "server: pairing this Mac"
-  local me; me=$(scutil --get LocalHostName 2>/dev/null | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9-' || true); me=${me:-mac}
+  local me; me=$(scutil --get LocalHostName 2>/dev/null | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9-' || true)
+  [[ -n $me || -z ${COMPUTERNAME:-} ]] || me=$(printf '%s' "$COMPUTERNAME" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9-') # Windows
+  me=${me:-mac}
   local paired
   # First line: the passphrase; then the sealed file (it never stays on the server).
   paired=$(on_server "~/.local/bin/hattr-gate revoke '$me' >/dev/null 2>&1; cd ~/.config/hattr-gate && ~/.local/bin/hattr-gate pair '$me' --out .pair.hattr | sed -n 's/^passphrase *//p' && cat .pair.hattr && rm -f .pair.hattr")
@@ -207,18 +218,21 @@ REMOTE
   tail -n +2 <<<"$paired" > "$file"; chmod 600 "$file"
 
   say "Mac: hattr-link import $name"
-  HATTR_LINK_HOME=$link_home HATTR_PASSPHRASE=$pass "$link_bin" import "$file" --name "$name" >/dev/null
+  HATTR_LINK_HOME=$(native "$link_home") HATTR_PASSPHRASE=$pass "$link_bin" import "$(native "$file")" --name "$name" >/dev/null
   say "checking the way there (the tunnel can take a few seconds to come up)"
   local ok=""
   for _ in $(seq 1 15); do
-    if ok=$(HATTR_LINK_HOME=$link_home "$link_bin" test "$name" 2>/dev/null); then break; fi
+    if ok=$(HATTR_LINK_HOME=$(native "$link_home") "$link_bin" test "$name" 2>/dev/null); then break; fi
     ok=""; sleep 2
   done
   [[ -n $ok ]] || die "the tunnel doesn't answer yet; on the server: systemctl --user status hattr-gate hattr-tunnel"
   say "$ok"
 
   local via="$link_bin $name"
-  [[ $link_home == "$HOME/.config/hattr-link" ]] || via="env HATTR_LINK_HOME=$link_home $via"
+  [[ $link_home == "$home_dir/.config/hattr-link" ]] || via="env HATTR_LINK_HOME=$link_home $via"
+  # herdr-core on Windows splits the line itself, with no shell: a quoted Windows
+  # path, no env (hattr-link.exe gets HATTR_LINK_HOME from hc's environment, if any).
+  [[ -z $exe ]] || via="\"$(cygpath -w "$link_bin")\" $name"
   local hc_line=${hc_cmd:-hc}
   if ((add)); then
     if [[ -z $hc_cmd ]] && [[ -z ${HC_SESSION:-} || ${HC_SESSION:-} == default ]]; then

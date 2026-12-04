@@ -6,23 +6,60 @@
 //           (Cloudflare login in the browser is the only question)
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView } from "gpui-base";
-import { exec, hc, home, notify as toast, pickFiles, pickFolder, readTextFile, shared, updates } from "herdr";
+import { exec, hc, home, notify as toast, pickFiles, pickFolder, readTextFile, shared, updates, window } from "herdr";
 
 const I = (name) => `mods/workspace-chrome/${name}.svg`;
 const WRANGLER = '[ -s "$HOME/.nvm/nvm.sh" ] && . "$HOME/.nvm/nvm.sh" >/dev/null 2>&1; WRANGLER_SEND_METRICS=false npx -y wrangler@4.170.0'; // Hattr sends no usage data, nor does wrangler for it
-const sh = (line, args = [], timeout = 120000) => exec("sh", ["-c", line, "sh", ...args], { timeout });
+
+// HATTR: the shell this runs in: sh on macOS, Linux and in WSL (with WSL, exec
+// runs in the distro); on Windows without WSL, Git for Windows' bash, with its
+// tools, Windows' ssh (it has the agent) and winget's Node on PATH. Same as
+// frame/welcome/setup.js.
+const WINDOWS = window()?.platform === "windows";
+const GIT_PATH = 'PATH="$(/usr/bin/cygpath -u "${SYSTEMROOT:-C:/Windows}")/System32/OpenSSH:/mingw64/bin:/usr/bin:$PATH:$(/usr/bin/cygpath -u "${PROGRAMFILES:-${ProgramFiles:-C:/Program Files}}")/nodejs"; export PATH; ';
+async function findShell() {
+  if (!WINDOWS) return { bin: "sh", git: false };
+  const uname = (bin) => exec(bin, ["-c", "uname -s"], { timeout: 30000 }).then((r) => r.stdout ?? "", () => "");
+  if (/Linux/.test(await uname("sh"))) return { bin: "sh", git: false };
+  const where = await exec("where", ["git"], { timeout: 15000 }).then((r) => r.stdout ?? "", () => "");
+  const roots = where.split(/\r?\n/).map((p) => p.trim()).filter((p) => /\\git\.exe$/i.test(p))
+    .map((p) => p.replace(/\\(cmd|bin|mingw64\\bin)\\git\.exe$/i, ""));
+  for (const root of [...roots, "C:\\Program Files\\Git", `${home()}\\AppData\\Local\\Programs\\Git`]) {
+    const bin = `${root}\\bin\\bash.exe`;
+    if (/MINGW|MSYS|CYGWIN/.test(await uname(bin))) return { bin, git: true };
+  }
+  return null;
+}
+let probe = null;
+async function unix() {
+  if (!probe) probe = findShell();
+  const found = await probe;
+  if (!found) probe = null;
+  return found;
+}
+const sh = async (line, args = [], timeout = 120000) => {
+  const s = await unix();
+  if (!s) throw new Error("No Unix tools here: install Git for Windows (or WSL2), see the welcome's setup.");
+  return exec(s.bin, ["-c", (s.git ? GIT_PATH : "") + line, "sh", ...args], { timeout });
+};
 const nameOf = (s) => String(s ?? "").toLowerCase().replace(/^.*@/, "").replace(/\.hattr$/, "").split(/[./:]/)[0]
   .replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "").slice(0, 31);
 const escape = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-// A path the system's picker gave: on Windows a C:\ one, while the shell runs in WSL.
-const GUEST = `guest() { case "$1" in [A-Za-z]:*|\\\\*) wslpath -u "$1" ;; *) printf '%s' "$1" ;; esac; }; `;
+// A path the system's picker gave: on Windows a C:\ one, for WSL a /mnt/c one
+// (Git for Windows' bash takes it as it is).
+const GUEST = `guest() { case "$1" in [A-Za-z]:*|\\\\*) if command -v wslpath >/dev/null 2>&1; then wslpath -u "$1"; else printf '%s' "$1"; fi ;; *) printf '%s' "$1" ;; esac; }; `;
 const guest = (v) => `$(guest "${v}")`;
 
-// Where hattr-link is, and the --via line that reaches NAME with it.
-const LINK = 'b=$(command -v hattr-link || true); [ -n "$b" ] || b="$1/target/release/hattr-link"; [ -x "$b" ] || { echo "hattr-link not found: run scripts/install-hattr-macos" >&2; exit 1; }';
+// Where hattr-link is (in Git for Windows' bash, the Windows hattr-link.exe beside
+// WSL's Linux one), and the --via line that reaches NAME with it.
+const LINK = 'x=; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) x=.exe ;; esac; b=$(command -v hattr-link$x || true); [ -n "$b" ] || b="$1/target/release/hattr-link$x"; [ -x "$b" ] || { echo "hattr-link not found: run scripts/install-hattr-macos" >&2; exit 1; }';
+// herdr-core on Windows splits a --via line itself, with no shell: a quoted
+// Windows path, and no env (the link finds its home as hc's own environment says).
+const VIA_WINDOWS = `${LINK}; printf '"%s" %s' "$(cygpath -w "$b")" "$2"`;
 async function viaFor(name) {
-  const r = await sh(`${LINK}; printf '%s' "\${HATTR_LINK_HOME:+env HATTR_LINK_HOME=$HATTR_LINK_HOME }$b ${name}"`, [repo()]);
+  const git = (await unix())?.git;
+  const r = await sh(git ? VIA_WINDOWS : `${LINK}; printf '%s' "\${HATTR_LINK_HOME:+env HATTR_LINK_HOME=$HATTR_LINK_HOME }$b ${name}"`, git ? [repo(), name] : [repo()]);
   if (r.code !== 0) throw new Error((r.stderr || "hattr-link not found").trim());
   return r.stdout.trim();
 }
@@ -153,16 +190,25 @@ export class Cloud {
     if (!target || !name || this.state === "working") return;
     if (!repo()) { this.state = "This build doesn't know its source folder: install Hattr with scripts/install-hattr-macos."; this.notify(); return; }
     if (await this.taken(name)) { this.state = `"${name}" is already a machine here: pick another name, or remove it in Settings › Machines first.`; this.notify(); return; }
+    const shell = await unix();
+    if (!shell) { this.state = "Setting up a server needs Unix tools: install Git for Windows and Node (Hattr's welcome can), or use WSL2."; this.notify(); return; }
+    // Git for Windows: C:/ paths, which this app reads too, and hattr-link.exe's
+    // home (the profile folder's, as hc's --via line finds it).
+    const git = shell.git;
     this.state = "working"; this.step = "Starting"; this.result = null; this.notify();
     this.busy(true);
-    const linkHome = (await sh('printf %s "${HATTR_LINK_HOME:-$HOME/.config/hattr-link}"')).stdout;
+    const linkHome = git
+      ? (await sh('cygpath -m "${HATTR_LINK_HOME:-${USERPROFILE:-$HOME}/.config/hattr-link}"')).stdout.trim()
+      : (await sh('printf %s "${HATTR_LINK_HOME:-$HOME/.config/hattr-link}"')).stdout;
     const log = `${linkHome}/.setup-${name}.log`;
     const ssh = `ssh -o BatchMode=yes -o ConnectTimeout=15 ${target.replace(/[^A-Za-z0-9_@.:%+=,/-]/g, "")}`;
     const args = ["add", name, "--ssh", ssh, "--hc", "hc", "--out", linkHome];
     if (this.account) args.push("--account", this.account);
+    // There hc isn't on bash's PATH: the machine is added from here, below.
+    if (git) args.push("--no-add");
     const quoted = args.map((a) => `'${a.replace(/'/g, `'\\''`)}'`).join(" ");
     let r = null;
-    sh(`mkdir -p "$3" && cd "$1" && scripts/hattr-server ${quoted} 2>"$2"`, [repo(), log, linkHome], 1800000)
+    sh(`mkdir -p "$3" && cd "$1" && ${git ? "bash " : ""}scripts/hattr-server ${quoted} 2>"$2"`, [repo(), log, linkHome], 1800000)
       .then((x) => { r = x; }, (e) => { r = { code: 1, stdout: "", stderr: String(e) }; });
     // Progress: the script's lines on stderr, read while it runs.
     while (!r) {
@@ -171,11 +217,15 @@ export class Cloud {
       const last = (text ?? "").split("\n").map((l) => l.replace(/\x1b\[[0-9;]*m/g, "")).filter((l) => l.startsWith("›")).pop();
       if (last && !r) { this.step = last.slice(1).trim(); this.notify(); }
     }
+    let added = null;
+    if (r.code === 0 && git) added = await this.addMachine(name).then(() => null, (e) => String(e?.message ?? e));
     this.busy(false);
     const err = ((await readTextFile(log).catch(() => "")) ?? "").replace(/\x1b\[[0-9;]*m/g, "");
-    if (r.code === 0) {
+    if (r.code === 0 && added) {
+      this.state = `${name} is set up, but adding it here failed: ${added}. Set it up again to retry.`;
+    } else if (r.code === 0) {
       const pass = (r.stdout.match(/passphrase:\s*(\S+)/) ?? [])[1];
-      const file = (r.stdout.match(/another Mac:\s*(\S+)/) ?? [])[1];
+      const file = (r.stdout.match(/another Mac:\s*(.+)/) ?? [])[1]?.trim();
       this.state = "done";
       this.result = { name, pass, file, server: true };
     } else {

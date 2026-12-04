@@ -4,7 +4,7 @@
 # Release hattr-v<HATTR_VERSION>, marked latest, with:
 #   Hattr-macos-aarch64.tar.gz     the app (ad hoc signed); scripts/get-hattr installs it
 #   Hattr-linux-{x86_64,aarch64}.tar.gz   the app for Linux (a folder)
-#   Hattr-windows-x86_64.tar.gz    the app for Windows (unsigned; its server tools run in WSL2)
+#   Hattr-windows-x86_64.tar.gz    the app for Windows (unsigned; its server tools run in WSL2 or Git for Windows' bash)
 #   hattr-gate-{x86_64,aarch64}-linux-musl   for servers; scripts/hattr-server downloads it
 #   SHA256SUMS
 #   hattr-latest.json              what installed Hattrs check every hour to update themselves
@@ -121,6 +121,8 @@ jobs:
       run:
         shell: bash
     steps:
+      # LF as in the repo: bash runs scripts/hattr-server from the package.
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
@@ -146,8 +148,10 @@ jobs:
           # bindgen's libclang: the runner image's LLVM.
           export LIBCLANG_PATH="C:\\Program Files\\LLVM\\bin"
           HATTR_RELEASE=1 HATTR_COMMIT=$(git rev-parse --short HEAD) cargo +"$RUST_TOOLCHAIN" build --release --locked -p herdr-app
+          # hattr-link.exe: Git for Windows' bash runs it when there's no WSL2.
+          cargo +"$RUST_TOOLCHAIN" build --release --locked -p hattr-tunnel --bin hattr-link
           chmod +x link/hattr-link
-          HATTR_LINK=link/hattr-link scripts/package-hattr
+          HATTR_LINK=link/hattr-link HATTR_LINK_EXE=target/release/hattr-link.exe scripts/package-hattr
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-windows-x86_64

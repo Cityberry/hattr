@@ -4,14 +4,47 @@
 // The answer lives in shared "hattr.setup": { use: "local" | "remote", account }.
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, shared, setShared, updates, window } from "herdr";
+import { exec, home, shared, setShared, updates, window } from "herdr";
 
 const repo = () => updates().hattr?.files ?? updates().hattr?.repo ?? ""; // the repo, or the release bundle's copy
 
 // nvm's Node first, where there is one (Linux, WSL).
 export const WRANGLER = '[ -s "$HOME/.nvm/nvm.sh" ] && . "$HOME/.nvm/nvm.sh" >/dev/null 2>&1; WRANGLER_SEND_METRICS=false npx -y wrangler@4.170.0'; // Hattr sends no usage data, nor does wrangler for it
 const W = (name) => `mods/workspace-chrome/${name}.svg`;
-const sh = (line, timeout = 120000) => exec("sh", ["-c", line], { timeout });
+const WINDOWS = window()?.platform === "windows";
+
+// HATTR: the shell the setup runs in: sh on macOS, Linux and in WSL (with WSL,
+// exec runs in the distro); on Windows without WSL, Git for Windows' bash, with
+// its tools, Windows' ssh (it has the agent) and winget's Node on PATH (Hattr's
+// own PATH is older than a Node installed from here). Same in machine-add/cloud.js.
+const GIT_PATH = 'PATH="$(/usr/bin/cygpath -u "${SYSTEMROOT:-C:/Windows}")/System32/OpenSSH:/mingw64/bin:/usr/bin:$PATH:$(/usr/bin/cygpath -u "${PROGRAMFILES:-${ProgramFiles:-C:/Program Files}}")/nodejs"; export PATH; ';
+async function findShell() {
+  if (!WINDOWS) return { bin: "sh", git: false };
+  const uname = (bin) => exec(bin, ["-c", "uname -s"], { timeout: 30000 }).then((r) => r.stdout ?? "", () => "");
+  if (/Linux/.test(await uname("sh"))) return { bin: "sh", git: false };
+  // Git's folder from PATH, else where its installer puts it (for everyone, or just this user).
+  const where = await exec("where", ["git"], { timeout: 15000 }).then((r) => r.stdout ?? "", () => "");
+  const roots = where.split(/\r?\n/).map((p) => p.trim()).filter((p) => /\\git\.exe$/i.test(p))
+    .map((p) => p.replace(/\\(cmd|bin|mingw64\\bin)\\git\.exe$/i, ""));
+  for (const root of [...roots, "C:\\Program Files\\Git", `${home()}\\AppData\\Local\\Programs\\Git`]) {
+    const bin = `${root}\\bin\\bash.exe`;
+    if (/MINGW|MSYS|CYGWIN/.test(await uname(bin))) return { bin, git: true };
+  }
+  return null;
+}
+let probe = null;
+export async function unix(again = false) {
+  if (!probe || again) probe = findShell();
+  const found = await probe;
+  if (!found) probe = null;
+  return found;
+}
+const sh = async (line, timeout = 120000) => {
+  const s = await unix();
+  if (!s) throw new Error("No Unix tools here: install Git for Windows (or WSL2).");
+  return exec(s.bin, ["-c", (s.git ? GIT_PATH : "") + line], { timeout });
+};
+const WINGET = (id) => ["winget", "install", "--id", id, "-e", "--source", "winget", "--accept-package-agreements", "--accept-source-agreements"];
 const ZIG = '"${ZIG:-$HOME/.local/zig/zig-aarch64-macos-0.16.0/zig}"';
 
 export const setup = () => shared("hattr.setup") ?? {};
@@ -20,20 +53,23 @@ const save = (patch) => setShared("hattr.setup", { ...setup(), ...patch });
 
 // What remote needs, in order; each knows how to check itself and, where it
 // can, how to fix itself.
-// macOS gets Node from Homebrew; Linux (and Windows' WSL) from nvm, in the home, no root.
+// macOS gets Node from Homebrew; Linux (and Windows' WSL) from nvm, in the home,
+// no root; Windows without WSL from winget.
 const MAC = window()?.platform === "macos";
-const WINDOWS = window()?.platform === "windows";
 const NVM = '[ -s "$HOME/.nvm/nvm.sh" ] && . "$HOME/.nvm/nvm.sh" >/dev/null 2>&1; ';
+const NVM_FIX = "curl -fsSL -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | bash && . \"$HOME/.nvm/nvm.sh\" && nvm install 22";
+let gitBash = false; // what the "unix" check found
 const NEEDS = [
-  // Windows: what servers need runs in Linux, so "This computer" must be a WSL2 distro.
-  ...(WINDOWS ? [{ id: "wsl", title: "WSL2", why: "Hattr's server setup is Linux tools; on Windows they run in WSL2.",
-    check: "uname -s | grep -q Linux", fix: null,
-    help: "Install it (PowerShell as administrator: wsl --install, then restart), choose the distro in Settings › Machines › This computer, then Restart Hattr." }] : []),
+  // Windows: what servers need are Unix tools: Git for Windows' bash, or WSL2's
+  // Linux when "This computer" is a distro.
+  ...(WINDOWS ? [{ id: "unix", title: "Git for Windows (or WSL2)", why: "Hattr's server setup is Unix tools: Git for Windows' bash, or WSL2's Linux.",
+    check: null, fix: WINGET("Git.Git"), fixLabel: "Install Git",
+    help: "Or use WSL2: wsl --install in PowerShell as administrator, restart, choose the distro in Settings › Machines › This computer, then Restart Hattr." }] : []),
   ...(MAC ? [{ id: "brew", title: "Homebrew", why: "Installs Node for you.",
     check: "command -v brew || [ -x /opt/homebrew/bin/brew ] || [ -x /usr/local/bin/brew ]", fix: null, help: "Install it from brew.sh (it asks for your Mac password), then check again." }] : []),
   { id: "node", title: "Node.js", why: "Runs wrangler, Cloudflare's own tool. Nothing else uses it.",
     check: NVM + "command -v npx", fix: MAC ? "PATH=/opt/homebrew/bin:/usr/local/bin:$PATH brew install node"
-      : "curl -fsSL -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | bash && . \"$HOME/.nvm/nvm.sh\" && nvm install 22" },
+      : WINDOWS ? () => (gitBash ? WINGET("OpenJS.NodeJS.LTS") : NVM_FIX) : NVM_FIX },
   // Needed only while hattr-gate has no release to download (.github/workflows/hattr-release.yml).
   { id: "build", title: "hattr-gate for your servers", why: "Downloaded from Hattr's releases; built here (with Rust and Zig) when there is none yet.",
     check: () => `v=$(tr -d '[:space:]' < "${repo()}/HATTR_VERSION"); curl -fsIL -o /dev/null --max-time 15 "https://github.com/Cityberry/hattr/releases/download/hattr-v$v/SHA256SUMS" || { command -v cargo >/dev/null && [ -x ${ZIG} ]; }`,
@@ -82,6 +118,12 @@ export class Setup {
   async check(n) {
     this.status[n.id] = "checking";
     this.notify();
+    if (n.id === "unix") {
+      const found = await unix(true);
+      gitBash = Boolean(found?.git);
+      this.status.unix = found ? "ok" : "missing";
+      return;
+    }
     const r = await sh(typeof n.check === "function" ? n.check() : n.check).catch((e) => ({ code: 1, stdout: String(e) }));
     if (n.id !== "cloudflare") { this.status[n.id] = r.code === 0 ? "ok" : "missing"; return; }
     const out = r.stdout ?? "";
@@ -95,7 +137,10 @@ export class Setup {
   async fix(n) {
     this.status[n.id] = "fixing";
     this.notify();
-    const r = await sh(n.fix, 900000).catch((e) => ({ code: 1, stderr: String(e) }));
+    // A shell line, or a program and its arguments (winget runs without a shell).
+    const fix = typeof n.fix === "function" ? n.fix() : n.fix;
+    const r = await (Array.isArray(fix) ? exec(fix[0], fix.slice(1), { timeout: 900000 }) : sh(fix, 900000))
+      .catch((e) => ({ code: 1, stderr: String(e) }));
     if (r.code !== 0) { this.status[n.id] = (r.stderr || r.stdout || "it didn't work").trim().split("\n").pop(); this.notify(); return; }
     this.status[n.id] = "checking"; // checkAll skips rows still "fixing"
     await this.checkAll();

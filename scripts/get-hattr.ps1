@@ -6,7 +6,8 @@
 # Hattr goes to %LOCALAPPDATA%\Programs\hattr (next to Herdr's herdr-app folder,
 # never over it), with a Start menu entry. Checked against the release's
 # SHA256SUMS, then opened. From then on it updates itself (Settings > Updates).
-# Setting up servers needs WSL2: Hattr's welcome walks you through it.
+# Setting up servers needs Git for Windows and Node (or WSL2): Hattr's welcome
+# walks you through it.
 # An existing install stays unless $env:HATTR_FORCE = "1".
 $ErrorActionPreference = "Stop"
 if ($env:OS -ne "Windows_NT") { throw "This installer is for Windows; on macOS and Linux use scripts/get-hattr." }

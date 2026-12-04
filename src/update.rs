@@ -158,8 +158,18 @@ fn hattr_files() -> Option<String> {
     if !files.join("scripts/hattr-server").is_file() {
         return None;
     }
-    // Windows: the mods run it inside WSL ("This computer" is a distro), as /mnt/c/...
-    crate::wsl::linux_path_if_active(&files).ok()
+    // Windows: the mods run it inside WSL ("This computer" is a distro), as /mnt/c/...;
+    // without WSL, Git for Windows' bash takes C:\... (never canonicalize's \\?\C:\...).
+    crate::wsl::linux_path_if_active(&without_verbatim(&files)).ok()
+}
+
+/// `\\?\C:\x` as `C:\x`; any other path as it is.
+fn without_verbatim(path: &Path) -> PathBuf {
+    let text = path.to_string_lossy();
+    match text.strip_prefix(r"\\?\") {
+        Some(rest) if rest.as_bytes().get(1) == Some(&b':') => PathBuf::from(rest),
+        _ => path.to_path_buf(),
+    }
 }
 
 /// HATTR: this program's package's Hattr files, when it runs from one:
@@ -697,6 +707,14 @@ fn after_update_managed(status: Result<serde_json::Value, String>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hattr_files_drop_the_verbatim_prefix_of_drive_paths_only() {
+        let p = |s: &str| without_verbatim(Path::new(s));
+        assert_eq!(p(r"\\?\C:\Users\a\hattr\hattr-files"), PathBuf::from(r"C:\Users\a\hattr\hattr-files"));
+        assert_eq!(p(r"\\?\UNC\server\share\hattr-files"), PathBuf::from(r"\\?\UNC\server\share\hattr-files"));
+        assert_eq!(p("/Applications/Hattr.app/Contents/Resources/hattr"), PathBuf::from("/Applications/Hattr.app/Contents/Resources/hattr"));
+    }
 
     #[test]
     fn plain_restart_reopens_source_build_but_update_requires_installation() {
