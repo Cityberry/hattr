@@ -5,7 +5,7 @@
 #
 # macOS (Apple silicon): Hattr.app in ~/Applications, next to Herdr, never over it.
 # Linux (x86_64, arm64): ~/.local/share/hattr, a `hattr` command in ~/.local/bin
-# and a menu entry. Windows: run it inside WSL2 for now (see the README).
+# and a menu entry. Windows: scripts/get-hattr.ps1, in PowerShell.
 # Checked against the release's SHA256SUMS, then opened. From then on Hattr
 # updates itself (Settings › Updates). An existing install stays unless HATTR_FORCE=1.
 set -eu
@@ -16,7 +16,7 @@ case "$(uname -s)-$(uname -m)" in
   Linux-x86_64 | Linux-amd64) os=linux arch=x86_64 app="$HOME/.local/share/hattr" packed=hattr ;;
   Linux-aarch64 | Linux-arm64) os=linux arch=aarch64 app="$HOME/.local/share/hattr" packed=hattr ;;
   Darwin-*) echo "Hattr is for Apple silicon Macs for now." >&2; exit 1 ;;
-  *) echo "Hattr runs on macOS (Apple silicon) and Linux (x86_64, arm64)." >&2; exit 1 ;;
+  *) echo "Hattr runs on macOS (Apple silicon) and Linux (x86_64, arm64); on Windows use get-hattr.ps1 (see the README)." >&2; exit 1 ;;
 esac
 if [ -d "$app" ] && [ -z "${HATTR_FORCE:-}" ]; then
   echo "Hattr is already in $app: it updates itself (Settings › Updates)." >&2

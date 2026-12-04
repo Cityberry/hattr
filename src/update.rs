@@ -155,7 +155,11 @@ fn hattr_files() -> Option<String> {
         return Some(repo.to_owned());
     }
     let files = hattr_package()?;
-    files.join("scripts/hattr-server").is_file().then(|| files.to_string_lossy().into_owned())
+    if !files.join("scripts/hattr-server").is_file() {
+        return None;
+    }
+    // Windows: the mods run it inside WSL ("This computer" is a distro), as /mnt/c/...
+    crate::wsl::linux_path_if_active(&files).ok()
 }
 
 /// HATTR: this program's package's Hattr files, when it runs from one:

@@ -22,8 +22,13 @@ const save = (patch) => setShared("hattr.setup", { ...setup(), ...patch });
 // can, how to fix itself.
 // macOS gets Node from Homebrew; Linux (and Windows' WSL) from nvm, in the home, no root.
 const MAC = window()?.platform === "macos";
+const WINDOWS = window()?.platform === "windows";
 const NVM = '[ -s "$HOME/.nvm/nvm.sh" ] && . "$HOME/.nvm/nvm.sh" >/dev/null 2>&1; ';
 const NEEDS = [
+  // Windows: what servers need runs in Linux, so "This computer" must be a WSL2 distro.
+  ...(WINDOWS ? [{ id: "wsl", title: "WSL2", why: "Hattr's server setup is Linux tools; on Windows they run in WSL2.",
+    check: "uname -s | grep -q Linux", fix: null,
+    help: "Install it (PowerShell as administrator: wsl --install, then restart), choose the distro in Settings › Machines › This computer, then Restart Hattr." }] : []),
   ...(MAC ? [{ id: "brew", title: "Homebrew", why: "Installs Node for you.",
     check: "command -v brew || [ -x /opt/homebrew/bin/brew ] || [ -x /usr/local/bin/brew ]", fix: null, help: "Install it from brew.sh (it asks for your Mac password), then check again." }] : []),
   { id: "node", title: "Node.js", why: "Runs wrangler, Cloudflare's own tool. Nothing else uses it.",

@@ -4,6 +4,7 @@
 # Release hattr-v<HATTR_VERSION>, marked latest, with:
 #   Hattr-macos-aarch64.tar.gz     the app (ad hoc signed); scripts/get-hattr installs it
 #   Hattr-linux-{x86_64,aarch64}.tar.gz   the app for Linux (a folder)
+#   Hattr-windows-x86_64.tar.gz    the app for Windows (unsigned; its server tools run in WSL2)
 #   hattr-gate-{x86_64,aarch64}-linux-musl   for servers; scripts/hattr-server downloads it
 #   SHA256SUMS
 #   hattr-latest.json              what installed Hattrs check every hour to update themselves
@@ -56,11 +57,19 @@ jobs:
             cargo +"$RUST_TOOLCHAIN" zigbuild --release --locked -p hattr-tunnel --bin hattr-gate --target "$arch-unknown-linux-musl"
             cp "target/$arch-unknown-linux-musl/release/hattr-gate" "out/hattr-gate-$arch-linux-musl"
           done
+          # Windows Hattr's hattr-link: it runs inside WSL2.
+          cargo +"$RUST_TOOLCHAIN" zigbuild --release --locked -p hattr-tunnel --bin hattr-link --target x86_64-unknown-linux-musl
+          mkdir -p link && cp target/x86_64-unknown-linux-musl/release/hattr-link link/
           file out/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gate
           path: out/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: link-wsl
+          path: link/hattr-link
           if-no-files-found: error
 
   app:
@@ -104,8 +113,49 @@ jobs:
           path: dist/Hattr-${{ matrix.target }}.tar.gz
           if-no-files-found: error
 
+  windows:
+    needs: gate
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ env.ZIG_VERSION }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: link-wsl
+          path: link
+      - name: get-hattr.ps1 parses
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD\scripts\get-hattr.ps1", [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors; exit 1 }
+      - name: Build Hattr
+        run: |
+          # bindgen's libclang: the runner image's LLVM.
+          export LIBCLANG_PATH="C:\\Program Files\\LLVM\\bin"
+          HATTR_RELEASE=1 HATTR_COMMIT=$(git rev-parse --short HEAD) cargo +"$RUST_TOOLCHAIN" build --release --locked -p herdr-app
+          chmod +x link/hattr-link
+          HATTR_LINK=link/hattr-link scripts/package-hattr
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-windows-x86_64
+          path: dist/Hattr-windows-x86_64.tar.gz
+          if-no-files-found: error
+
   publish:
-    needs: [gate, app]
+    needs: [gate, app, windows]
     if: inputs.publish
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -126,6 +176,7 @@ jobs:
           version=$(tr -d '[:space:]' < HATTR_VERSION)
           tag="hattr-v$version"
           cd out
+          rm -f hattr-link
           sha256sum Hattr-*.tar.gz hattr-gate-* > SHA256SUMS
           cat SHA256SUMS
           # One entry per app build: what installed Hattrs download (src/update.rs target()).
