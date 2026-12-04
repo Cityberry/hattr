@@ -22,6 +22,8 @@ case ${1:-up} in
     # ssh reads the real user's ~/.ssh whatever HOME says; make it read this one.
     printf '#!/bin/sh\n[ -f "$HOME/.ssh/config" ] && exec /usr/bin/ssh -F "$HOME/.ssh/config" "$@"\nexec /usr/bin/ssh "$@"\n' >"$HOME/.local/bin/ssh"
     chmod +x "$HOME/.local/bin/ssh"
+    # The app takes PATH from the login shell; put ~/.local/bin first, as most setups do.
+    echo 'export PATH="$HOME/.local/bin:$PATH"' >"$HOME/.zprofile"
     nohup "$bin" >"$root/app.log" 2>&1 </dev/null &
     echo $! >"$root/pid"
     echo "Fresh Hattr up (pid $(cat "$root/pid")); home $HOME"
