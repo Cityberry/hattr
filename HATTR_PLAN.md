@@ -203,6 +203,10 @@ Adımlar: 5a-0 Workers VPC + WebSocket denemesi → 5a gate + istemci (CF yolu)
   exec'leri onun içinde çalışır. Böylece hattr-server (bash), wrangler (Node) ve Linux
   hattr-link WSL içinde aynen çalışır. Welcome ilk adımı: WSL2 + dağıtım seçimi (upstream
   ekranı). Paket: zip/klasör + PowerShell kurulum (`get-hattr.ps1`).
+- **Windows, WSL'siz (Git Bash modu):** WSL yoksa mod'lar Git for Windows'un
+  `bin\bash.exe`'sini bulup kullanır (welcome: winget ile Git + Node.js LTS);
+  paketteki `hattr-link.exe` (Windows build'i), `--via` satırı tırnaklı Windows yolu,
+  makineyi `hc machine add` mod'dan ekler. Windows VM'de elle test bekliyor.
 - Ortak: Hattr ayarlarının tetiklenmesi `Hattr.app` adı yerine paketteki `hattr/`
   klasörüne bakacak (`hattr_defaults`, `hattr_files`).
 - Intel Mac: upstream de çıkarmıyor; istenirse `macos-13` runner ile eklenir.
