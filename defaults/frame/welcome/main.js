@@ -130,6 +130,11 @@ export default class Welcome extends View {
     closeOverlay(props().overlay);
   }
 
+  // HATTR: a Cloudflare login still waiting stops with the window.
+  async close() {
+    await this.setup.login.stop();
+  }
+
   setupDone() {
     return Boolean(setup().use) && this.setup.ready();
   }
