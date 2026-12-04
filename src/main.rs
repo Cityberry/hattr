@@ -111,10 +111,14 @@ fn hattr_defaults() {
     if update::hattr_package().is_none() {
         return;
     }
-    let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
+    // Like mods::app_dir, named hattr-app: the profile folder on Windows has no HOME.
+    let config = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|v| !v.is_empty())
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::env::home_dir().unwrap_or_default().join(".config"));
     for (key, value) in [
         ("HC_SESSION", std::ffi::OsString::from("hattr")),
-        ("HERDR_APP_HOME", home.join(".config/hattr-app").into_os_string()),
+        ("HERDR_APP_HOME", config.join("hattr-app").into_os_string()),
         ("HERDR_APP_ID", std::ffi::OsString::from("hattr")),
     ] {
         if std::env::var_os(key).is_none_or(|v| v.is_empty()) {

@@ -15,6 +15,10 @@ const nameOf = (s) => String(s ?? "").toLowerCase().replace(/^.*@/, "").replace(
   .replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "").slice(0, 31);
 const escape = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+// A path the system's picker gave: on Windows a C:\ one, while the shell runs in WSL.
+const GUEST = `guest() { case "$1" in [A-Za-z]:*|\\\\*) wslpath -u "$1" ;; *) printf '%s' "$1" ;; esac; }; `;
+const guest = (v) => `$(guest "${v}")`;
+
 // Where hattr-link is, and the --via line that reaches NAME with it.
 const LINK = 'b=$(command -v hattr-link || true); [ -n "$b" ] || b="$1/target/release/hattr-link"; [ -x "$b" ] || { echo "hattr-link not found: run scripts/install-hattr-macos" >&2; exit 1; }';
 async function viaFor(name) {
@@ -78,8 +82,8 @@ export class Cloud {
     if (!r?.file) return;
     const dir = await pickFolder({ prompt: "Save here" }).catch(() => null);
     if (!dir) return;
-    const out = `${dir}/${r.file.split("/").pop()}`;
-    const c = await sh('cp "$1" "$2"', [r.file, out]).catch(() => null);
+    const out = `${dir}${dir.includes("\\") ? "\\" : "/"}${r.file.split("/").pop()}`;
+    const c = await sh(`${GUEST}cp "$1" "${guest("$2")}"`, [r.file, out]).catch(() => null);
     this.saved = c?.code === 0 ? out : null;
     if (!this.saved) this.state = `Couldn't save it in ${dir}`;
     this.notify();
@@ -92,7 +96,7 @@ export class Cloud {
     if (!files?.length) return;
     this.file = files[0];
     this.reset();
-    if (!this.nameInput.value()) this.nameInput.set_value(nameOf(this.file.split("/").pop()));
+    if (!this.nameInput.value()) this.nameInput.set_value(nameOf(this.file.split(/[\\/]/).pop()));
     this.passInput.focus();
     this.notify();
   }
@@ -105,7 +109,7 @@ export class Cloud {
     this.state = "working"; this.step = "Opening the file"; this.notify();
     this.busy(true);
     try {
-      const r = await sh(`${LINK}; HATTR_PASSPHRASE="$2" "$b" import "$3" --name "$4"`, [repo(), pass, this.file, name]);
+      const r = await sh(`${GUEST}${LINK}; HATTR_PASSPHRASE="$2" "$b" import "${guest("$3")}" --name "$4"`, [repo(), pass, this.file, name]);
       if (r.code !== 0) throw new Error((r.stderr || r.stdout).replace(/^hattr-link: /, "").trim() || "couldn't open it");
       this.step = "Checking the way there";
       this.notify();
