@@ -19,6 +19,9 @@ case ${1:-up} in
     mkdir -p "$HOME/.local/bin" "$XDG_STATE_HOME"
     # Its own hattr-link and hc, as an install would put them.
     for b in hattr-link hc herdr-core; do [[ -x $real/.local/bin/$b ]] && ln -sf "$real/.local/bin/$b" "$HOME/.local/bin/$b"; done
+    # ssh reads the real user's ~/.ssh whatever HOME says; make it read this one.
+    printf '#!/bin/sh\n[ -f "$HOME/.ssh/config" ] && exec /usr/bin/ssh -F "$HOME/.ssh/config" "$@"\nexec /usr/bin/ssh "$@"\n' >"$HOME/.local/bin/ssh"
+    chmod +x "$HOME/.local/bin/ssh"
     nohup "$bin" >"$root/app.log" 2>&1 </dev/null &
     echo $! >"$root/pid"
     echo "Fresh Hattr up (pid $(cat "$root/pid")); home $HOME"
