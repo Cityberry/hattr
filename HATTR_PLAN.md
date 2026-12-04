@@ -184,10 +184,15 @@ Son faz (yan iş): ultralite **hattr-os** — sadece Hattr + Chrome, çok hızl�
 - Hızlı alternatif MVP: `authorized_keys` + `restrict,pty,expiry-time,command=` ile tek pane paylaşımı.
 - Faz 5 ile: misafire sadece sshd/gateway portuna izinli kısıtlı WireGuard peer.
 
-### Gelecek paket — Sunucuya standart CLI'lar (kullanıcı notu 2026-12-04)
-- "Set up a server" bitince isteğe bağlı bir "first setup": git, tmux, ripgrep, node, agent
-  CLI'ları (claude, codex…) gibi standart araçları kurmayı önersin. Seçmeli olmalı,
-  root gerektirenleri ayrı söylemeli. Şimdilik yapılmıyor.
+### Gelecek paket — Sıfır km sunucu kurulum penceresi (kullanıcı notu 2026-12-04)
+- Sunucu eklenince açılan bir **"sunucunu hazırla" penceresi**; tasarımı kullanıcıyla
+  birlikte yapılacak. İçerik: standart CLI'lar (git, tmux, ripgrep, node…), agent
+  CLI'ları (claude, codex…), **skill'ler** ve **plugin'ler**. Seçmeli olacak; root
+  isteyenler ayrıca belirtilecek.
+- Sonrası (iş modeli): bir VPS sağlayıcısıyla **reseller** anlaşması yapılacak. Hazır
+  image destekleyen bir sağlayıcıda Hattr + araçlar dahil **image'lı tam paket**
+  sunulacak, gelir **komisyon** üzerinden gelecek. Aşağıdaki "İş modeli" notuyla birlikte
+  düşünülecek.
 
 ## 4c. Bilinen sınırlar (Faz 2 incelemesi)
 - Yayla id'leri Mac'e özel, etiket (`rest.yayla`) ise core'da paylaşılıyor: başka Mac'in etiketi burada
