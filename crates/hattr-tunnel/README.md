@@ -29,9 +29,10 @@ scripts/hattr-server add myserver --ssh 'ssh me@1.2.3.4'
 ```
 
 It does everything below. It creates the tunnel, the VPC service and the relay
-on your account. It builds hattr-gate for the server (Linux x86_64 or arm64) and
-installs it with cloudflared as systemd user services (no root). Then it pairs
-this Mac and adds the machine to Hattr, which copies herdr-core there itself.
+on your account. It downloads hattr-gate for the server (Linux x86_64 or arm64)
+from Hattr's release and installs it with cloudflared as systemd user services
+(no root). Then it pairs this Mac and adds the machine to Hattr, which installs
+herdr-core there from Herdr's release.
 ssh is used once, for the setup. Afterwards the server needs no open port, and
 it survives reboots.
 
@@ -51,8 +52,9 @@ it survives reboots.
 You need:
 - a Cloudflare account (free is fine);
 - a server with herdr-core;
-- a Mac with Hattr, installed with `scripts/install-hattr-macos`, which puts
-  `hattr-link` in `~/.local/bin`.
+- a Mac with Hattr (`hattr-link` comes inside the release's Hattr.app, or
+  `scripts/install-hattr-macos` puts it in `~/.local/bin`);
+- a Linux server, x86_64 or arm64 (hattr-gate is built for those).
 
 ### 1. On the Mac: let Cloudflare in
 
@@ -93,9 +95,11 @@ curl -fsSL -o ~/.local/bin/cloudflared \
   https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
 chmod +x ~/.local/bin/cloudflared
 
-# hattr-gate, built from this repo (needs Rust; prebuilt binaries will follow):
-git clone https://github.com/Cityberry/hattr.git && cd hattr
-cargo build --release -p hattr-tunnel && cp target/release/hattr-gate ~/.local/bin/
+# hattr-gate, from Hattr's latest release (hattr-gate-aarch64-linux-musl on ARM servers);
+# check it against the release's SHA256SUMS:
+curl -fsSL -o ~/.local/bin/hattr-gate \
+  https://github.com/Cityberry/hattr/releases/latest/download/hattr-gate-x86_64-linux-musl
+chmod +x ~/.local/bin/hattr-gate
 
 hattr-gate init --url https://hattr-relay-myserver.<you>.workers.dev/
 ```
