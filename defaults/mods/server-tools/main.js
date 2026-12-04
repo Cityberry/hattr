@@ -22,11 +22,15 @@ const TOOLS = {
     check: "command -v agy", install: "curl -fsSL https://antigravity.google/cli/install.sh | bash" },
   node: { title: "Node.js", about: "For OpenWolf (with nvm, in your home).",
     check: "command -v npm", install: "curl -fsSL -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | bash && . \"$HOME/.nvm/nvm.sh\" && nvm install 22 && nvm alias default 22" }, // 22 LTS: newer builds need libatomic, which minimal images lack (and apt needs root)
-  openwolf: { title: "OpenWolf", about: "Memory and token tracking for Claude Code: run openwolf init in a project.", needs: "node",
+  pnpm: { title: "pnpm", about: "For OpenWolf, installed globally.", needs: ["node"],
+    check: "command -v pnpm", install: "npm install -g pnpm" },
+  pm2: { title: "pm2", about: "Keeps OpenWolf's background services running.", needs: ["node"],
+    check: "command -v pm2", install: "npm install -g pm2" },
+  openwolf: { title: "OpenWolf", about: "Memory and token tracking for Claude Code: run openwolf init in a project.", needs: ["node", "pnpm", "pm2"],
     check: "command -v openwolf", install: "npm install -g openwolf" },
   uv: { title: "uv", about: "For cswap (Python tools, in your home).",
     check: "command -v uv", install: "curl -LsSf https://astral.sh/uv/install.sh | sh" },
-  cswap: { title: "cswap", about: "Switch Claude Code between your accounts when one runs out (cswap add, cswap switch).", needs: "uv",
+  cswap: { title: "cswap", about: "Switch Claude Code between your accounts when one runs out (cswap add, cswap switch).", needs: ["uv"],
     check: "command -v cswap", install: "uv tool install claude-swap" },
 };
 // Hattr recommends: Claude Code with what makes it last longer. Custom: the agent CLIs.
@@ -62,8 +66,7 @@ export default class ServerTools extends View {
     const ids = this.choice === "recommended" ? RECOMMENDED : CUSTOM.filter((id) => this.picked.has(id));
     const out = [];
     for (const id of ids) {
-      const dep = TOOLS[id].needs;
-      if (dep && !out.includes(dep)) out.push(dep);
+      for (const dep of TOOLS[id].needs ?? []) if (!out.includes(dep)) out.push(dep);
       if (!out.includes(id)) out.push(id);
     }
     return out;
@@ -82,7 +85,8 @@ export default class ServerTools extends View {
     this.hold(cx);
     for (const id of todo) {
       const t = TOOLS[id];
-      if (t.needs && this.status[t.needs] !== "ok") { this.status[id] = `needs ${TOOLS[t.needs].title}, which didn't install`; continue; }
+      const missing = (t.needs ?? []).find((dep) => this.status[dep] !== "ok");
+      if (missing) { this.status[id] = `needs ${TOOLS[missing].title}, which didn't install`; continue; }
       this.status[id] = "installing";
       this.hold(cx);
       // { } so </dev/null is the installer's stdin as a whole: on the pipe's last
@@ -165,7 +169,7 @@ export default class ServerTools extends View {
       .child(div().text_size(12.8).line_height("19px").text_color(t.muted)
         .child("What your agents need there. It installs into your account's home on the server, without root. Settings › Machines › Tools brings you back."))
       .child(h_flex().gap(8)
-        .child(this.card(t, "recommended", "Hattr recommends", "Claude Code, with OpenWolf and cswap"))
+        .child(this.card(t, "recommended", "Hattr recommends", "Claude Code (its own installer), with OpenWolf and cswap"))
         .child(this.card(t, "custom", "Custom", "Pick the agent CLIs yourself")))
       .child(v_flex().rounded(12).border_1().border_color(t.border).bg(t.background).overflow_hidden()
         .children(rows.map((id) => this.row(t, id, custom))))
