@@ -83,6 +83,7 @@ export class Setup {
     this.notify();
     const r = await sh(n.fix, 900000).catch((e) => ({ code: 1, stderr: String(e) }));
     if (r.code !== 0) { this.status[n.id] = (r.stderr || r.stdout || "it didn't work").trim().split("\n").pop(); this.notify(); return; }
+    this.status[n.id] = "checking"; // checkAll skips rows still "fixing"
     await this.checkAll();
   }
 
