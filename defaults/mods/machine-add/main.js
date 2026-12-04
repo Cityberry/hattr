@@ -241,6 +241,7 @@ export default class MachineAdd extends View {
   }
 
   close() {
+    this.cloud?.login.stop(); // HATTR: a Cloudflare login still waiting stops with the dialog
     closeOverlay(props().overlay);
   }
 

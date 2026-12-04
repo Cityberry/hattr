@@ -42,6 +42,140 @@ const sh = async (line, args = [], timeout = 120000) => {
   if (!s) throw new Error("No Unix tools here: install Git for Windows (or WSL2), see the welcome's setup.");
   return exec(s.bin, ["-c", (s.git ? GIT_PATH : "") + line, "sh", ...args], { timeout });
 };
+// HATTR: wrangler login, the same in frame/welcome/setup.js and
+// mods/machine-add/cloud.js (scripts/hattr-login.test.ts checks). By default
+// with a code (--device): any browser, even a phone's, no callback here. Or
+// with a link that must open on this computer (--browser=false: Cloudflare
+// calls back to localhost:8976). At most 5 minutes, and it can be stopped:
+// its shell's PID is kept under /tmp, and before each attempt that tree (and
+// any other wrangler login, which would hold port 8976) is killed.
+const LOGIN_LIMIT = 300000;
+const LOGIN_DIR = 'd="${TMPDIR:-/tmp}/hattr-cf-login-$(id -u)"; ';
+// Never "wrangler" spelled out in this line, or pkill would match its own shell.
+const LOGIN_STOP = LOGIN_DIR + `w=wrangle; if [ -s "$d/pid" ]; then p=$(cat "$d/pid"); case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) tr '\\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -q "\${w}r" && taskkill //F //T //PID "$(cat "/proc/$p/winpid")" >/dev/null 2>&1 ;;
+  *) if ps -p "$p" -o command= 2>/dev/null | grep -q "\${w}r"; then all=$p; new=$p; while [ -n "$new" ]; do new=$(ps -A -o pid= -o ppid= | awk -v s=" $new " 'index(s, " " $2 " ") { printf "%s ", $1 }'); all="$all $new"; done; kill $all 2>/dev/null; fi ;;
+esac; fi; rm -f "$d/pid"; pkill -f "\${w}r[^[]* login" 2>/dev/null; true`;
+const LOGIN_START = (mode) => LOGIN_DIR + `mkdir -p "$d" && echo $$ > "$d/pid" && { ${WRANGLER} login ${mode === "link" ? "--browser=false" : "--device --browser=false"}; } > "$d/log" 2>&1 </dev/null; c=$?; [ "$(cat "$d/pid" 2>/dev/null)" = "$$" ] && rm -f "$d/pid"; exit $c`;
+const LOGIN_READ = LOGIN_DIR + 'cat "$d/log" 2>/dev/null; true';
+const LOGIN_TIMEOUT = "The login didn't finish in 5 minutes.";
+
+// What wrangler printed: the code and its page, or the link.
+function loginShown(out, mode) {
+  const text = String(out ?? "").replace(/\x1b\[[0-9;]*m/g, "");
+  if (mode === "link") {
+    const url = (text.match(/https:\/\/dash\.cloudflare\.com\/oauth2\/auth\S+/) ?? [])[0];
+    return url ? { url, link: url, code: null } : null;
+  }
+  const url = (text.match(/please visit:\s+(https:\/\/\S+)/) ?? [])[1];
+  const code = (text.match(/enter the code:\s+(\S+)/) ?? [])[1];
+  return url && code ? { url, code, link: `${url}${url.includes("?") ? "&" : "?"}user_code=${encodeURIComponent(code)}` } : null;
+}
+
+class Login {
+  // run(line, timeout): the shell; after(outcome): "done" | "cancelled" | "failed".
+  constructor(notify, run, after) {
+    this.notify = notify;
+    this.run = run;
+    this.after = after;
+    this.state = null; // null | "waiting" | "done" | error text
+    this.mode = "code"; // "code" | "link"
+    this.shown = null; // { url, link, code } once wrangler printed it
+    this.copied = null;
+    this.attempt = 0;
+  }
+
+  waiting() { return this.state === "waiting"; }
+  failed() { return Boolean(this.state) && !["waiting", "done"].includes(this.state); }
+
+  async start(cx, mode = "code") {
+    const attempt = ++this.attempt;
+    Object.assign(this, { state: "waiting", mode, shown: null, copied: null });
+    this.notify();
+    await this.run(LOGIN_STOP, 30000).catch(() => null);
+    if (attempt !== this.attempt) return;
+    let r = null;
+    this.run(LOGIN_START(mode), LOGIN_LIMIT + 60000).then((x) => { r = x; }, (e) => { r = { code: 1, stderr: String(e?.message ?? e) }; });
+    const until = Date.now() + LOGIN_LIMIT;
+    while (!r) {
+      await cx.sleep(1000);
+      if (attempt !== this.attempt) return; // cancelled, or another attempt
+      if (!r && Date.now() > until) {
+        this.attempt++;
+        await this.run(LOGIN_STOP, 30000).catch(() => null);
+        return this.end("failed", LOGIN_TIMEOUT);
+      }
+      if (!this.shown) {
+        this.shown = loginShown((await this.run(LOGIN_READ, 15000).catch(() => null))?.stdout, mode);
+        if (this.shown) this.notify();
+      }
+    }
+    if (attempt !== this.attempt) return;
+    if (r.code === 0) return this.end("done", "done");
+    const out = (await this.run(LOGIN_READ, 15000).catch(() => null))?.stdout ?? "";
+    const last = `${out}\n${r.stderr ?? ""}`.replace(/\x1b\[[0-9;]*m/g, "").split("\n").map((l) => l.trim()).filter(Boolean).pop();
+    return this.end("failed", last ? `The login didn't work: ${last}` : "The login didn't work.");
+  }
+
+  end(outcome, state) {
+    this.state = state;
+    if (outcome !== "done") this.shown = null;
+    this.notify();
+    return this.after?.(outcome);
+  }
+
+  // The window closing: stops wrangler, draws nothing.
+  async stop() {
+    if (!this.waiting()) return;
+    this.attempt++;
+    await this.run(LOGIN_STOP, 30000).catch(() => null);
+  }
+
+  // Cancel: stops wrangler, back to the button.
+  async cancel() {
+    if (!this.waiting()) return;
+    this.attempt++;
+    const stop = this.run(LOGIN_STOP, 30000).catch(() => null);
+    this.end("cancelled", null);
+    await stop;
+  }
+
+  // The waiting state: the code (or link), Copy and Open, Cancel and the other
+  // way. button(id, label, primary, action) is the caller's.
+  render(t, button) {
+    const s = this.shown;
+    const copy = (id, label, text) => button(id, this.copied === id ? "Copied" : label, false, (_e, cx) => { cx.write_to_clipboard(text); this.copied = id; this.notify(); });
+    const box = v_flex().gap(8);
+    if (!s) box.child(h_flex().gap(6).items_center().text_size(12).text_color(t.muted)
+      .child(svg("mods/workspace-chrome/spinner.svg").size(12).text_color(t.working).spin(900))
+      .child(this.mode === "code" ? "Getting a code from Cloudflare…" : "Getting the link from Cloudflare…"));
+    else if (s.code) box
+      .child(div().text_size(12).line_height("17px").text_color(t.muted).child("Open the link in any browser, even on your phone, sign in to Cloudflare and enter this code:"))
+      .child(div().text_size(24).font_semibold().text_color(t.foreground).child(s.code))
+      .child(div().text_size(11.5).text_color(t.dim).truncate().child(s.url));
+    else box
+      .child(div().text_size(12).line_height("17px").text_color(t.muted).child("Open the link in a browser on this computer where you can sign in to Cloudflare: the page finishes by calling back to localhost:8976 here."))
+      .child(div().text_size(11.5).text_color(t.dim).truncate().child(s.url));
+    return box.child(h_flex().gap(8).items_center()
+      .when(Boolean(s?.code), (el) => el.child(copy("cf-copy-code", "Copy code", s.code)))
+      .when(Boolean(s), (el) => el.child(copy("cf-copy-link", "Copy link", s.link))
+        .child(button("cf-open", "Open link", false, (_e, cx) => cx.open_url(s.link))))
+      .child(button("cf-cancel", "Cancel", false, (_e, cx) => cx.spawn(async () => this.cancel())))
+      .child(div().flex_1())
+      .child(this.other(t)));
+  }
+
+  // The other way to log in: a code, or a link for this computer's browser.
+  other(t) {
+    const link = this.waiting() ? this.mode === "code" : true;
+    return div().id("cf-other").text_size(12).text_color(t.dim).cursor_pointer().hover((s) => s.text_color(t.foreground))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => cx.spawn(async (cx) => this.start(cx, link ? "link" : "code")))
+      .child(link ? "Use a browser link instead" : "Use a code instead");
+  }
+}
+// HATTR: end of wrangler login
+
 const nameOf = (s) => String(s ?? "").toLowerCase().replace(/^.*@/, "").replace(/\.hattr$/, "").split(/[./:]/)[0]
   .replace(/[^a-z0-9-]/g, "-").replace(/^-+|-+$/g, "").slice(0, 31);
 const escape = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -79,7 +213,9 @@ export class Cloud {
     this.result = null; // { name, file, pass }
     this.accounts = null; // [[id, name]] when the login sees several
     this.account = shared("hattr.setup")?.account ?? null; // chosen in the welcome
-    this.login = null; // null | "asking" | "done" | error
+    this.login = new Login(notify, (line, timeout) => sh(line, [], timeout), (outcome) => {
+      if (outcome === "done" && this.state && this.state !== "working") this.state = null;
+    });
     this.focus = null;
     this.input = (id, placeholder, masked) => {
       const s = InputState.new({ placeholder });
@@ -176,14 +312,6 @@ export class Cloud {
 
   // A new server ----------------------------------------------------------
 
-  async cloudflareLogin() {
-    this.login = "asking"; this.notify();
-    const r = await sh(`${WRANGLER} login`, [], 300000);
-    this.login = r.code === 0 ? "done" : (r.stderr || r.stdout || "login failed").trim().split("\n").pop();
-    if (r.code === 0 && this.state && this.state !== "working") this.state = null;
-    this.notify();
-  }
-
   async setUp(cx) {
     const target = this.sshInput.value().trim();
     const name = nameOf(this.nameInput.value() || target);
@@ -262,10 +390,12 @@ export class Cloud {
       .child(svg(I("spinner")).size(12).text_color(t.working).spin(900))
       .child(div().flex_1().min_w(0).text_size(12.5).text_color(t.muted).child(this.step || "Working…"));
     if (this.state === "login") return v_flex().gap(8).pt(12)
-      .child(div().text_size(12.5).text_color(t.muted).child("Hattr needs to use your Cloudflare account once: a page opens in the browser, allow it there and come back."))
-      .child(h_flex().gap(8).items_center()
-        .child(this.button(t, "mc-cf-login", this.login === "asking" ? "Waiting for the browser…" : "Log in to Cloudflare", true, (_e, cx) => cx.spawn(async () => this.cloudflareLogin()), this.login === "asking"))
-        .when(typeof this.login === "string" && !["asking", "done"].includes(this.login), (el) => el.child(div().text_size(12).text_color(t.blocked).child(this.login))));
+      .child(div().text_size(12.5).text_color(t.muted).child("Hattr needs to use your Cloudflare account once: you allow it in a browser, then come back."))
+      .child(this.login.waiting()
+        ? this.login.render(t, (id, label, primary, action) => this.button(t, id, label, primary, action))
+        : h_flex().gap(8).items_center()
+          .child(this.button(t, "mc-cf-login", this.login.failed() ? "Try again" : "Log in to Cloudflare", true, (_e, cx) => cx.spawn(async (cx) => this.login.start(cx))))
+          .when(this.login.failed(), (el) => el.child(div().flex_1().min_w(0).text_size(12).text_color(t.blocked).child(this.login.state)).child(this.login.other(t))));
     if (this.state === "done" && this.result) {
       const r = this.result;
       const box = v_flex().gap(6).pt(12)

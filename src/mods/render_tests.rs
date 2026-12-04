@@ -1302,6 +1302,40 @@ fn machine_logout_warning_tracks_current_remote_state(cx: &mut TestAppContext) {
     }
 }
 
+// HATTR: the Cloudflare login: a code to enter in any browser, Copy and Open,
+// Cancel; after a failure or 5 minutes, Try again; why a check said no.
+#[gpui::test]
+fn cloudflare_login_shows_its_code_and_ways_out(cx: &mut TestAppContext) {
+    cx.update(herdr_shell::init);
+    let staged = Staged::new();
+    let needs = "this.pages = () => ['why', 'use', 'needs', 'panels', 'yours']; this.page = 3; \
+        this.setup.status = { unix: 'ok', brew: 'ok', node: 'ok', build: 'ok', cloudflare: 'fixing' };";
+    let shown = "{ url: 'https://dash.cloudflare.com/oauth2/device/verify', code: 'H6NHcsCQ', link: 'https://dash.cloudflare.com/oauth2/device/verify?user_code=H6NHcsCQ' }";
+    let setup = format!("{needs} this.setup.login.state = 'waiting'; this.setup.login.shown = {shown};");
+    let tree = describe(cx, &staged, "frame/welcome", true, props(), updates("current", "current"), Some(&setup)).unwrap();
+    for text in ["Waiting for Cloudflare", "H6NHcsCQ", "even on your phone", "cf-copy-code", "cf-copy-link", "cf-open", "cf-cancel", "Use a browser link instead"] {
+        assert!(tree.contains(text), "{text}: {tree}");
+    }
+    let setup = format!("{needs} this.setup.login.state = 'waiting';");
+    let tree = describe(cx, &staged, "frame/welcome", true, props(), updates("current", "current"), Some(&setup)).unwrap();
+    assert!(tree.contains("Getting a code from Cloudflare") && tree.contains("cf-cancel") && !tree.contains("cf-copy-code"), "{tree}");
+    let setup = format!("{needs} this.setup.status.cloudflare = 'missing'; this.setup.login.state = \"The login didn't finish in 5 minutes.\"; \
+        this.setup.details = 'sh: 1: npx: not found'; this.setup.showDetails = true;");
+    let tree = describe(cx, &staged, "frame/welcome", true, props(), updates("current", "current"), Some(&setup)).unwrap();
+    for text in ["Try again", "finish in 5 minutes", "Use a browser link instead", "Hide details", "npx: not found"] {
+        assert!(tree.contains(text), "{text}: {tree}");
+    }
+    assert!(!tree.contains("cf-cancel"), "{tree}");
+    // machine-add: the browser link, for this computer only.
+    let setup = "this.mode = 'server'; this.cloud.state = 'login'; this.cloud.login.state = 'waiting'; this.cloud.login.mode = 'link'; \
+        this.cloud.login.shown = { url: 'https://dash.cloudflare.com/oauth2/auth?x=1', link: 'https://dash.cloudflare.com/oauth2/auth?x=1', code: null };";
+    let tree = describe(cx, &staged, "mods/machine-add", false, props(), updates("current", "current"), Some(setup)).unwrap();
+    for text in ["localhost:8976", "cf-copy-link", "cf-open", "cf-cancel", "Use a code instead"] {
+        assert!(tree.contains(text), "{text}: {tree}");
+    }
+    assert!(!tree.contains("cf-copy-code"), "{tree}");
+}
+
 #[gpui::test]
 fn machine_picker_keeps_long_lists_scrollable(cx: &mut TestAppContext) {
     cx.update(herdr_shell::init);
