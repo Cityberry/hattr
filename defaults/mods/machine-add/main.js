@@ -84,6 +84,7 @@ export default class MachineAdd extends View {
     this.cloud = new Cloud(() => cx.notify(), () => this.hosts, {
       hold: (held) => run("overlay.hold", { id: props().overlay, held }),
       close: () => this.close(),
+      next: (machine) => run("mod.open", { name: "server-tools", props: { machine } }),
     });
     if (props()?.ssh) this.cloud.sshInput.set_value(String(props().ssh));
     if (props()?.name) this.cloud.nameInput.set_value(String(props().name));

@@ -257,6 +257,11 @@ fn module(values: BTreeMap<String, Value>, calls: Rc<RefCell<Calls>>) -> HostMod
                 "exec" if first == "sh" && a.get(1).map(from_host).and_then(|v| v.get(1).cloned()).and_then(|v| v.as_str().map(|l| l.contains("Herdr.app"))) == Some(true) => {
                     Some(json!({"code":1,"stdout":"","stderr":""}))
                 }
+                // HATTR: server-tools checks what the server has: Claude Code only.
+                "exec" if first == "sh" && a.get(1).map(from_host).and_then(|v| v.get(1).cloned()).and_then(|v| v.as_str().map(|l| l.contains("command -v"))) == Some(true) => {
+                    let line = a.get(1).map(from_host).and_then(|v| v.get(1).cloned()).unwrap_or_default();
+                    Some(json!({"code": if line.as_str().is_some_and(|l| l.ends_with("command -v claude")) { 0 } else { 1 },"stdout":"","stderr":""}))
+                }
                 "exec" if first == "wsl.exe" && a.get(1).map(from_host) == Some(json!(["--list", "--quiet"])) => {
                     Some(json!({"code":0,"stdout":"Ubuntu\nDebian\ndocker-desktop\n","stderr":""}))
                 }

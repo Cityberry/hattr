@@ -168,11 +168,14 @@ Son faz (yan iş): ultralite **hattr-os** — sadece Hattr + Chrome, çok hızl�
 - **Self-update + core güncellemesi** (kullanıcı notu 2026-12-03): Hattr kendini
   repodan derlemeden güncelleyebilsin (imzalı release / indirme), herdr-core
   güncellemesiyle birlikte düşün. Şimdilik Ayarlar › Updates: GitHub'dan çek + derle.
-- **Hazır hattr-gate (KESİN çözülmeli, kullanıcı notu 2026-12-04):** "Set up a server" bugün
-  hattr-gate'i Mac'te derliyor (Rust + Zig şart, ilk sefer dakikalar). Bunun yerine GitHub
-  Releases'e linux x86_64/arm64 musl binary'leri (imzalı/sha256) koy; hattr-server önce
-  indirsin, derlemeyi sadece repodan çalışanlara bıraksın. herdr-core için de aynı: kendi
-  release'imizden çekilsin. Sonra welcome'daki "Rust and Zig" adımı kalkar.
+- ✅ **Hazır hattr-gate** (2026-12-04): `.github/workflows/hattr-gate.yml`, sadece elle
+  tetiklenir (Actions › hattr-gate › Run workflow), `hattr-gate-v<crate sürümü>` release'i
+  + SHA256SUMS. hattr-server önce onu indirir (sha256 kontrolü), yoksa derler
+  (`HATTR_BUILD=1` zorla derler). hattr-gate değişince crates/hattr-tunnel sürümünü
+  artır, workflow'u tekrar çalıştır. herdr-core zaten upstream'in hazır release'inden
+  iniyor (hattr-core = upstream); core'u değiştirdiğimizde kendi release kanalımız
+  gerekecek (`releases.rs`'teki URL env ile değişiyor). Sıradaki: core güncellemesiyle
+  birlikte tetikleme + uygulamanın kendini, sunucudaki ve Mac'teki core'u güncellemesi.
 
 ### Faz 7 — Mobil (iOS/iPadOS/Android)
 - Kaynak upstream'de yok. Mobil istemci gateway'e (Faz 6) WebSocket/TLS ile bağlanır; core yerel socket'te kalır.
@@ -184,11 +187,11 @@ Son faz (yan iş): ultralite **hattr-os** — sadece Hattr + Chrome, çok hızl�
 - Hızlı alternatif MVP: `authorized_keys` + `restrict,pty,expiry-time,command=` ile tek pane paylaşımı.
 - Faz 5 ile: misafire sadece sshd/gateway portuna izinli kısıtlı WireGuard peer.
 
-### Gelecek paket — Sıfır km sunucu kurulum penceresi (kullanıcı notu 2026-12-04)
-- Sunucu eklenince açılan bir **"sunucunu hazırla" penceresi**; tasarımı kullanıcıyla
-  birlikte yapılacak. İçerik: standart CLI'lar (git, tmux, ripgrep, node…), agent
-  CLI'ları (claude, codex…), **skill'ler** ve **plugin'ler**. Seçmeli olacak; root
-  isteyenler ayrıca belirtilecek.
+### Sunucuyu hazırla penceresi (ilk sürüm ✅ 2026-12-04, tasarım birlikte gelişecek)
+- `defaults/mods/server-tools`: kurulum bitince "Next: tools for it", sonra Settings ›
+  Machines › Tools. Claude Code, Codex, Antigravity CLI (agy), Node.js (nvm), skills.sh
+  (`npx skills add owner/repo -g -a claude-code -a codex -y`). Hepsi root'suz, home'a.
+- Sonra: plugin'ler, git/tmux/ripgrep gibi temel araçlar, giriş (login) yardımı.
 - Sonrası (iş modeli): bir VPS sağlayıcısıyla **reseller** anlaşması yapılacak. Hazır
   image destekleyen bir sağlayıcıda Hattr + araçlar dahil **image'lı tam paket**
   sunulacak, gelir **komisyon** üzerinden gelecek. Aşağıdaki "İş modeli" notuyla birlikte

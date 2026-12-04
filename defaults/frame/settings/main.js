@@ -860,6 +860,8 @@ export default class Settings extends View {
     if (busy) controls.child(svg("mods/workspace-chrome/spinner.svg").size(12).text_color(t.working).spin(900)).child(div().text_size(12).text_color(t.muted).child(busy === "update" ? "Updating…" : busy === "rename" ? "Renaming…" : "Removing…"));
     else {
       if (this.olderCore(m.version, localVersion)) controls.child(this.button(t, `st-m-update-${m.name}`, "Update", (_e, cx) => this.machineAction(m.name, "update", cx)));
+      // HATTR: agent CLIs and skills for a Linux server (server-tools).
+      if (m.target && !/^(local|localhost)$/.test(m.name)) controls.child(this.button(t, `st-m-tools-${m.name}`, "Tools", () => run("mod.open", { name: "server-tools", props: { machine: m.name } })));
       for (const [action, label] of [["rename", "Rename"], ["rm", "Remove"]]) {
         controls.child(this.button(t, `st-m-${action}-${m.name}`, label, (_e, cx) => {
           this.machineEdit = { machine: m.name, action, name: m.name };
