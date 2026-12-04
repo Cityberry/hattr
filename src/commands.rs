@@ -102,6 +102,7 @@ pub const COMMANDS: &[Command] = &[
     cmd("layout.reset", &[opt("name")], "Reset a shipped layout and its clicks (the old file is kept aside)."),
     cmd("mod.open", &[req("name"), opt("props")], "Toggle a mod as the overlay its mod.json describes; calling again closes it. props: what the mod reads with props()."),
     cmd("overlay.close", &[opt("id")], "Close an overlay (default: the top dialog or popup)."),
+    cmd("overlay.hold", &[req("id"), opt("held")], "Keep an overlay open while it works: Esc and clicks beside it don't close it (held: false lets go)."),
     // The app.
     cmd("app.help", &[], "Toggle the keys dialog."),
     cmd("app.welcome", &[], "Show the welcome again."),

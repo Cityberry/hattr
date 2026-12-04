@@ -412,6 +412,9 @@ struct Overlay {
     fit: bool,
     /// A click beside it doesn't close it (the first-run welcome).
     modal: bool,
+    /// HATTR: busy (overlay.hold): Esc, a click beside it and mod.open again leave it
+    /// open; only its own overlay.close {id} closes it.
+    held: bool,
     /// `frame: "none"`: no border, corners, shadow or background; the mod draws its own.
     bare: bool,
     /// A window: where its top left is (None: centered) and its name (`key`).
@@ -4220,16 +4223,26 @@ impl AppWindow {
                 }
                 // One popup per mod: running mod.open again toggles it, like app.settings.
                 let id = format!("mod-{name}");
-                if self.overlays.iter().any(|o| o.id == id) {
-                    self.close_overlay(&id, window, cx);
+                if let Some(o) = self.overlays.iter().find(|o| o.id == id) {
+                    if !o.held {
+                        self.close_overlay(&id, window, cx);
+                    }
                 } else {
                     self.open_overlay(id, spec, window, cx);
                 }
             }
             "overlay.close" => {
-                let id = Self::owned(a, "id").or_else(|| self.overlays.iter().rev().find(|o| o.kind.modal_keys()).map(|o| o.id.clone()));
+                let id = Self::owned(a, "id").or_else(|| self.overlays.iter().rev().find(|o| o.kind.modal_keys()).filter(|o| !o.held).map(|o| o.id.clone()));
                 if let Some(id) = id {
                     self.close_overlay(&id, window, cx);
+                }
+                return;
+            }
+            "overlay.hold" => {
+                let held = a.get("held").and_then(Value::as_bool).unwrap_or(true);
+                if let Some(o) = Self::arg(a, "id").and_then(|id| self.overlays.iter_mut().find(|o| o.id == id)) {
+                    o.held = held;
+                    cx.notify();
                 }
                 return;
             }
@@ -4612,6 +4625,7 @@ impl AppWindow {
             top,
             fit,
             modal: spec.get("modal").and_then(Value::as_bool).unwrap_or(false),
+            held: false,
             bare: spec.get("frame").and_then(Value::as_str) == Some("none"),
             place,
             key: key.clone(),
@@ -5741,7 +5755,7 @@ impl AppWindow {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .when(!o.modal, |d| d.on_mouse_down(MouseButton::Left, cx.listener(move |this, _, w, cx| this.close_overlay(&id, w, cx))))
+                        .when(!o.modal && !o.held, |d| d.on_mouse_down(MouseButton::Left, cx.listener(move |this, _, w, cx| this.close_overlay(&id, w, cx))))
                         .child(body)
                         .into_any_element(),
                 ),
