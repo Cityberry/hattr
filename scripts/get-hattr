@@ -1,0 +1,40 @@
+#!/bin/sh
+# HATTR: installs the latest Hattr release on this Mac, no build needed:
+#
+#   curl -fsSL https://raw.githubusercontent.com/Cityberry/hattr/main/scripts/get-hattr | sh
+#
+# Puts Hattr.app in ~/Applications (next to Herdr, never over it), checked
+# against the release's SHA256SUMS, and opens it. From then on Hattr updates
+# itself (Settings › Updates). An existing Hattr.app stays unless HATTR_FORCE=1.
+set -eu
+releases=${HATTR_RELEASES_URL:-https://github.com/Cityberry/hattr/releases/latest/download}
+app="$HOME/Applications/Hattr.app"
+
+[ "$(uname -s)" = Darwin ] || { echo "Hattr is for macOS (Apple silicon) for now." >&2; exit 1; }
+[ "$(uname -m)" = arm64 ] || { echo "Hattr is for Apple silicon Macs for now." >&2; exit 1; }
+if [ -d "$app" ] && [ -z "${HATTR_FORCE:-}" ]; then
+  echo "Hattr is already in $app: it updates itself (Settings › Updates)." >&2
+  echo "To install over it anyway: HATTR_FORCE=1 (keeps your settings and machines)." >&2
+  exit 1
+fi
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+file=Hattr-macos-aarch64.tar.gz
+echo "Downloading Hattr…"
+curl -fsSL --retry 2 -o "$tmp/$file" "$releases/$file"
+curl -fsSL --retry 2 -o "$tmp/SHA256SUMS" "$releases/SHA256SUMS"
+want=$(awk -v f="$file" '$2 == f { print $1 }' "$tmp/SHA256SUMS")
+have=$(shasum -a 256 "$tmp/$file" | cut -d' ' -f1)
+[ -n "$want" ] && [ "$want" = "$have" ] || { echo "The download doesn't match SHA256SUMS: not installing it." >&2; exit 1; }
+
+tar -xzf "$tmp/$file" -C "$tmp"
+codesign --verify --strict "$tmp/Hattr.app"
+mkdir -p "$HOME/Applications"
+rm -rf "$app.old"
+[ -d "$app" ] && mv "$app" "$app.old"
+mv "$tmp/Hattr.app" "$app"
+rm -rf "$app.old"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app" 2>/dev/null || true
+echo "Installed $app ($("$app/Contents/MacOS/Hattr" --version | sed 's/^herdr-app /Hattr /'))."
+[ -n "${HATTR_NO_OPEN:-}" ] || open "$app"

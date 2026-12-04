@@ -1,0 +1,122 @@
+# HATTR: a Hattr release, run by hand only (Actions › hattr-release › Run
+# workflow): nothing triggers it on push. Public repo: free runner minutes.
+#
+# Release hattr-v<HATTR_VERSION>, marked latest, with:
+#   Hattr-macos-aarch64.tar.gz     the app (ad hoc signed); scripts/get-hattr installs it
+#   hattr-gate-{x86_64,aarch64}-linux-musl   for servers; scripts/hattr-server downloads it
+#   SHA256SUMS
+#   hattr-latest.json              what installed Hattrs check every hour to update themselves
+#
+# Built with HATTR_RELEASE (updates itself), never HERDR_APP_RELEASE (that one
+# turns on Herdr's usage reports; Hattr sends none).
+# Before running: bump HATTR_VERSION and src/update_notes.rs, add the section to
+# HATTR_CHANGELOG.md. Not a v* tag: those are upstream's release.yml.
+name: hattr-release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hattr-release
+  cancel-in-progress: false
+
+env:
+  RUST_TOOLCHAIN: 1.95.0
+  ZIG_VERSION: 0.16.0
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: x86_64-unknown-linux-musl,aarch64-unknown-linux-musl
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ env.ZIG_VERSION }}
+      - name: Build hattr-gate
+        run: |
+          cargo install cargo-zigbuild --locked
+          mkdir -p out
+          for arch in x86_64 aarch64; do
+            cargo +"$RUST_TOOLCHAIN" zigbuild --release --locked -p hattr-tunnel --bin hattr-gate --target "$arch-unknown-linux-musl"
+            cp "target/$arch-unknown-linux-musl/release/hattr-gate" "out/hattr-gate-$arch-linux-musl"
+          done
+          file out/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gate
+          path: out/*
+          if-no-files-found: error
+
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: ${{ env.ZIG_VERSION }}
+      - name: Build Hattr
+        run: |
+          export ZIG=$(command -v zig)
+          HATTR_RELEASE=1 HATTR_COMMIT=$(git rev-parse --short HEAD) cargo +"$RUST_TOOLCHAIN" build --release --locked -p herdr-app
+          cargo +"$RUST_TOOLCHAIN" build --release --locked -p hattr-tunnel --bin hattr-link
+          scripts/package-hattr
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac
+          path: dist/Hattr-macos-aarch64.tar.gz
+          if-no-files-found: error
+
+  publish:
+    needs: [gate, mac]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: out
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(tr -d '[:space:]' < HATTR_VERSION)
+          tag="hattr-v$version"
+          cd out
+          sha256sum Hattr-macos-aarch64.tar.gz hattr-gate-* > SHA256SUMS
+          cat SHA256SUMS
+          app_sha=$(awk '$2 == "Hattr-macos-aarch64.tar.gz" { print $1 }' SHA256SUMS)
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/Hattr-macos-aarch64.tar.gz"
+          jq -n --arg v "$version" --arg url "$url" --arg sha "$app_sha" \
+            '{version: $v, targets: {"macos-aarch64": {url: $url, sha256: $sha}}}' > hattr-latest.json
+          cat hattr-latest.json
+          notes=$(awk -v v="$version" '$0 ~ "^## \\[" v "\\]" {on=1; next} /^## \[/ {on=0} on' ../HATTR_CHANGELOG.md)
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" * --clobber -R "$GITHUB_REPOSITORY"
+          else
+            gh release create "$tag" * -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+              --title "Hattr $version" --notes "${notes:-Hattr $version}
+
+          Install: \`curl -fsSL https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/scripts/get-hattr | sh\`"
+          fi

@@ -6,7 +6,7 @@ import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { exec, shared, setShared, updates } from "herdr";
 
-const repo = () => updates().hattr?.repo ?? "";
+const repo = () => updates().hattr?.files ?? updates().hattr?.repo ?? ""; // the repo, or the release bundle's copy
 
 export const WRANGLER = "WRANGLER_SEND_METRICS=false npx -y wrangler@4.170.0"; // Hattr sends no usage data, nor does wrangler for it
 const W = (name) => `mods/workspace-chrome/${name}.svg`;
@@ -24,9 +24,9 @@ const NEEDS = [
     check: "command -v brew || [ -x /opt/homebrew/bin/brew ] || [ -x /usr/local/bin/brew ]", fix: null, help: "Install it from brew.sh (it asks for your Mac password), then check again." },
   { id: "node", title: "Node.js", why: "Runs wrangler, Cloudflare's own tool. Nothing else uses it.",
     check: "command -v npx", fix: "PATH=/opt/homebrew/bin:/usr/local/bin:$PATH brew install node" },
-  // Needed only while hattr-gate has no release to download (.github/workflows/hattr-gate.yml).
+  // Needed only while hattr-gate has no release to download (.github/workflows/hattr-release.yml).
   { id: "build", title: "hattr-gate for your servers", why: "Downloaded from Hattr's releases; built here (with Rust and Zig) when there is none yet.",
-    check: () => `v=$(sed -n 's/^version = "\\(.*\\)"/\\1/p' "${repo()}/crates/hattr-tunnel/Cargo.toml" | head -1); curl -fsIL -o /dev/null --max-time 15 "https://github.com/Cityberry/hattr/releases/download/hattr-gate-v$v/SHA256SUMS" || { command -v cargo >/dev/null && [ -x ${ZIG} ]; }`,
+    check: () => `v=$(tr -d '[:space:]' < "${repo()}/HATTR_VERSION"); curl -fsIL -o /dev/null --max-time 15 "https://github.com/Cityberry/hattr/releases/download/hattr-v$v/SHA256SUMS" || { command -v cargo >/dev/null && [ -x ${ZIG} ]; }`,
     fix: null, help: "No hattr-gate release yet, and building it needs Rust and Zig: install what scripts/install-hattr-macos needs (see the README), then check again." },
   { id: "cloudflare", title: "Cloudflare account", why: "Your servers are reached through it, with no open port. The free plan is enough; no domain.",
     check: `${WRANGLER} whoami </dev/null 2>&1`, slow: "Getting Cloudflare's tool (the first time takes about a minute)…", fix: `${WRANGLER} login`, fixLabel: "Log in to Cloudflare" },

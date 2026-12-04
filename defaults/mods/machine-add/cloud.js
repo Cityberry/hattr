@@ -22,7 +22,7 @@ async function viaFor(name) {
   if (r.code !== 0) throw new Error((r.stderr || "hattr-link not found").trim());
   return r.stdout.trim();
 }
-const repo = () => updates().hattr?.repo ?? "";
+const repo = () => updates().hattr?.files ?? updates().hattr?.repo ?? ""; // the repo, or the release bundle's copy
 
 export class Cloud {
   // frame: { hold(busy) keeps the dialog open while it works, close() }

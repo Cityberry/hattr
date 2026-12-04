@@ -1,0 +1,59 @@
+#!/bin/bash
+# HATTR: packs a release of Hattr for macOS, from what cargo built:
+#
+#   HATTR_RELEASE=1 cargo build --release            (the app, updating itself)
+#   cargo build --release -p hattr-tunnel --bin hattr-link
+#   scripts/package-hattr   ->  dist/Hattr-macos-<arch>.tar.gz (Hattr.app, ad hoc signed)
+#
+# Nothing about the person inside: the app sets its own core session, folder
+# and id (main.rs hattr_defaults) and finds PATH itself. Resources/hattr holds
+# what "Set up a server" runs, laid out like the repo: HATTR_VERSION,
+# scripts/hattr-server, crates/hattr-tunnel/relay/index.js, target/release/hattr-link.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[[ $(uname -s) == Darwin ]] || { echo "package-hattr: macOS only" >&2; exit 1; }
+
+version=$(tr -d '[:space:]' < HATTR_VERSION)
+arch=$(uname -m); [[ $arch == arm64 ]] && arch=aarch64
+bin=${HATTR_TARGET_DIR:-target/release}
+[[ -x $bin/herdr-app && -x $bin/hattr-link ]] || { echo "package-hattr: build the app and hattr-link first (see the top of this file)" >&2; exit 1; }
+[[ $("$bin/herdr-app" --version) == "herdr-app $version" ]] || { echo "package-hattr: $bin/herdr-app isn't Hattr $version" >&2; exit 1; }
+
+rm -rf dist/Hattr.app
+app=dist/Hattr.app
+res=$app/Contents/Resources/hattr
+mkdir -p "$app/Contents/MacOS" "$res/scripts" "$res/crates/hattr-tunnel/relay" "$res/target/release"
+cp "$bin/herdr-app" "$app/Contents/MacOS/Hattr"
+cp assets/icons/HATTR.icns "$app/Contents/Resources/HATTR.icns"
+cp HATTR_VERSION "$res/"
+cp scripts/hattr-server "$res/scripts/"
+cp crates/hattr-tunnel/relay/index.js "$res/crates/hattr-tunnel/relay/"
+cp "$bin/hattr-link" "$res/target/release/"
+
+cat > "$app/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+    <key>CFBundleExecutable</key><string>Hattr</string>
+    <key>CFBundleIdentifier</key><string>dev.hattr.app</string>
+    <key>CFBundleName</key><string>Hattr</string>
+    <key>CFBundleDisplayName</key><string>Hattr</string>
+    <key>CFBundleIconFile</key><string>HATTR</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>$version</string>
+    <key>CFBundleVersion</key><string>$version</string>
+    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>NSMicrophoneUsageDescription</key><string>Terminal programs running in Hattr can use the microphone, for example for voice input.</string>
+    <key>NSCameraUsageDescription</key><string>Terminal programs running in Hattr can use the camera.</string>
+    <key>NSAppleEventsUsageDescription</key><string>Terminal programs running in Hattr can use AppleScript to control other apps.</string>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+    <key>NSHighResolutionCapable</key><true/>
+</dict></plist>
+PLIST
+codesign --force --sign - "$res/target/release/hattr-link"
+codesign --force --sign - "$app"
+codesign --verify --strict "$app"
+
+out=dist/Hattr-macos-$arch.tar.gz
+tar -czf "$out" -C dist Hattr.app
+echo "$out"

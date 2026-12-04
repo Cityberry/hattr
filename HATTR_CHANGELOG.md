@@ -4,6 +4,13 @@ Hattr's own notes, shown in What's new. Format as Herdr's CHANGELOG.md:
 `## [version] - date`, `<!-- spotlight -->` to open the window once after an
 update, `- **Headline** detail`.
 
+## [0.6.0] - 2026-12-04
+<!-- spotlight -->
+- **Hattr updates itself** Install it once with one line (see the README), no build needed; from then on it downloads new releases and switches when you restart, like Herdr.
+- **Get a server ready** After a server is set up, Hattr offers its pick (Claude Code, OpenWolf, cswap) or the agent CLIs you choose, installed without root. Later: Settings › Machines › Tools.
+- **Faster server setup** hattr-gate comes ready-made from Hattr's release instead of being built on your Mac.
+- **Add a machine stays put** While a server is being set up, Esc and clicks beside the window don't close it; save its .hattr file and copy the passphrase with a button.
+
 ## [0.5.0] - 2026-12-03
 <!-- spotlight -->
 - **Servers with no open port** Add a machine › Set up a server: Hattr sets the server up through your own Cloudflare account (free, no domain) and reaches it with nothing on it open to the internet, not even ssh afterwards.

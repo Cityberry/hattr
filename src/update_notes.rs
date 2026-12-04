@@ -30,7 +30,7 @@ pub struct Media {
 
 /// Hattr's own version: its notes (HATTR_CHANGELOG.md) count from it, not
 /// from Herdr's (the base it builds on).
-pub const HATTR_VERSION: &str = "0.5.0";
+pub const HATTR_VERSION: &str = "0.6.0";
 
 pub fn parse(text: &str) -> Vec<Note> {
     parse_for_os(text, std::env::consts::OS)
@@ -328,6 +328,11 @@ mod tests {
             let text = format!("## [1.8.0] - 2026-10-23\n- Still visible\n{marker}\n");
             assert_eq!(parse_for_os(&text, "linux")[0].items[0].detail, "Still visible");
         }
+    }
+    #[test]
+    fn hattr_version_file_matches() {
+        // scripts/hattr-server and the release read HATTR_VERSION; the app this const.
+        assert_eq!(include_str!("../HATTR_VERSION").trim(), HATTR_VERSION);
     }
     #[test]
     fn hattr_notes_are_its_own() {

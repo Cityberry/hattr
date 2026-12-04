@@ -20,6 +20,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, Mutex};
 use std::time::Duration;
 
+/// HATTR: the app updates as Hattr, from Hattr's own releases (the Herdr version
+/// it's built on shows in Settings, as app.version).
+const VERSION: &str = crate::update_notes::HATTR_VERSION;
+
 const EVERY: Duration = Duration::from_secs(60 * 60);
 /// After a failed check or download (offline, a damaged file).
 const RETRY: Duration = Duration::from_secs(30 * 60);
@@ -45,7 +49,7 @@ fn find_root() -> Option<PathBuf> {
 }
 
 /// The folder or bundle name inside a release tarball.
-const PACKED: &str = if cfg!(target_os = "macos") { "Herdr.app" } else { "herdr-app" };
+const PACKED: &str = if cfg!(target_os = "macos") { "Hattr.app" } else { "herdr-app" };
 
 fn beside(root: &Path, suffix: &str) -> PathBuf {
     let mut name = root.file_name().unwrap_or_default().to_os_string();
@@ -69,8 +73,15 @@ fn target() -> String {
     format!("{os}-{}", std::env::consts::ARCH)
 }
 
+/// The core still comes from Herdr's releases (hattr-core is Herdr's core).
 fn releases() -> String {
     std::env::var("HERDR_RELEASES_URL").unwrap_or_else(|_| "https://releases.herdr.dev".into())
+}
+
+/// HATTR: where Hattr's own releases are: the latest GitHub release's files
+/// (hattr-latest.json, the app, hattr-gate). HATTR_RELEASES_URL points elsewhere (tests).
+fn hattr_releases() -> String {
+    std::env::var("HATTR_RELEASES_URL").unwrap_or_else(|_| "https://github.com/Cityberry/hattr/releases/latest/download".into())
 }
 
 /// The version downloaded and waiting for a restart.
@@ -119,13 +130,32 @@ pub fn set_core(version: Option<String>, managed: Option<String>) {
     }
 }
 
+/// HATTR: a release build (HATTR_RELEASE, from .github/workflows/hattr-release.yml)
+/// updates itself; a build from the repo updates with git (Settings › Updates).
 fn checks_app() -> Option<PathBuf> {
-    root().filter(|_| option_env!("HERDR_APP_RELEASE").is_some() || std::env::var_os("HERDR_RELEASES_URL").is_some())
+    root().filter(|_| option_env!("HATTR_RELEASE").is_some() || std::env::var_os("HATTR_RELEASES_URL").is_some())
 }
 
-/// A release build checks the core; a source build only when pointed at a test release server.
+/// Every Hattr looks for a newer herdr-core: it updates from Herdr's releases
+/// either way. HATTR_NO_CORE_CHECK=1 turns it off (tests, the dev instances).
 fn checks_core() -> bool {
-    option_env!("HERDR_APP_RELEASE").is_some() || std::env::var_os("HERDR_RELEASES_URL").is_some()
+    std::env::var_os("HATTR_NO_CORE_CHECK").is_none()
+}
+
+/// HATTR: the repo this build came from, while it's still there (builds from
+/// source update with git there); none for a release.
+fn source_repo() -> Option<&'static str> {
+    option_env!("HATTR_REPO").filter(|repo| option_env!("HATTR_RELEASE").is_none() && Path::new(repo).join("scripts/hattr-server").is_file())
+}
+
+/// HATTR: the repo, or the release bundle's Resources/hattr, laid out the same
+/// way (scripts/hattr-server, crates/hattr-tunnel, target/release/hattr-link).
+fn hattr_files() -> Option<String> {
+    if let Some(repo) = source_repo() {
+        return Some(repo.to_owned());
+    }
+    let files = root()?.join("Contents/Resources/hattr");
+    files.join("scripts/hattr-server").is_file().then(|| files.to_string_lossy().into_owned())
 }
 
 /// For the settings screen: both programs, what's waiting, when we last looked.
@@ -137,7 +167,10 @@ pub fn status() -> serde_json::Value {
         "hattr": {
             "version": crate::update_notes::HATTR_VERSION,
             "commit": option_env!("HATTR_COMMIT"),
-            "repo": option_env!("HATTR_REPO"),
+            "repo": source_repo(),
+            // Where scripts/hattr-server and hattr-link are: the repo, or a release's bundle.
+            "files": hattr_files(),
+            "release": option_env!("HATTR_RELEASE").is_some(),
         },
         "notes": crate::update_notes::notes(ready().as_deref()),
         "core": core(),
@@ -270,23 +303,18 @@ pub fn update_core() {
 
 /// Downloads the latest release if it's newer. Ok(Some): a version is ready.
 fn check(root: &Path) -> Result<Option<String>, String> {
-    check_from(root, &releases())
+    check_from(root, &hattr_releases())
 }
 
 fn check_from(root: &Path, releases: &str) -> Result<Option<String>, String> {
-    let path = "app/latest.json";
+    let path = "hattr-latest.json";
     let text = curl_text(&format!("{releases}/{path}"))?;
     let manifest: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("{path}: {e}"))?;
     let version = manifest["version"].as_str().ok_or(format!("{path}: no version"))?;
-    if !newer(version, env!("CARGO_PKG_VERSION")) {
+    if !newer(version, VERSION) {
         return Ok(None);
     }
-    // Notes are optional: a missing feed must never hold up the update.
-    if !crate::update_notes::has(version)
-        && let Ok(text) = curl_text(&format!("{releases}/app/{version}/changelog.md"))
-    {
-        crate::update_notes::cache(&text);
-    }
+    // HATTR: its notes are inside the new build (HATTR_CHANGELOG.md).
     let staged = beside(root, ".new");
     if staged_version(root).as_deref() == Some(version) {
         return Ok(Some(version.to_owned()));
@@ -295,7 +323,7 @@ fn check_from(root: &Path, releases: &str) -> Result<Option<String>, String> {
     let (Some(url), Some(sha)) = (entry["url"].as_str(), entry["sha256"].as_str()) else {
         return Ok(None);
     };
-    tracing::info!("downloading Herdr {version}");
+    tracing::info!("downloading Hattr {version}");
     let work = beside(root, ".download");
     let _ = std::fs::remove_dir_all(&work);
     std::fs::create_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;
@@ -390,7 +418,7 @@ fn run(cmd: &mut Command) -> Result<(), String> {
 
 fn exe_in(app: &Path) -> PathBuf {
     if cfg!(target_os = "macos") {
-        app.join("Contents/MacOS/Herdr")
+        app.join("Contents/MacOS/Hattr")
     } else {
         app.join(format!("herdr-app{}", std::env::consts::EXE_SUFFIX))
     }
@@ -471,14 +499,14 @@ pub fn apply_on_startup() -> bool {
         // SAFETY: startup runs before any app threads. Do not leak the guard
         // into the core's environment and every terminal it later starts.
         unsafe { std::env::remove_var("HERDR_APP_UPDATE_EXPECTED") };
-        if expected != env!("CARGO_PKG_VERSION") {
-            tracing::warn!("update: relaunched as {}, expected {expected}; not retrying", env!("CARGO_PKG_VERSION"));
+        if expected != VERSION {
+            tracing::warn!("update: relaunched as {}, expected {expected}; not retrying", VERSION);
         }
         return false;
     }
     let Some(root) = checks_app() else { return false };
     let staged = staged_version(&root);
-    let Some(version) = startup_target(env!("CARGO_PKG_VERSION"), staged.as_deref(), expected.as_deref()) else { return false };
+    let Some(version) = startup_target(VERSION, staged.as_deref(), expected.as_deref()) else { return false };
     if swap(&root).is_err() {
         return false;
     }
@@ -492,7 +520,7 @@ pub fn apply_on_startup() -> bool {
 pub fn apply() -> std::io::Result<bool> {
     let Some(root) = root() else { return Ok(false) };
     let staged = staged_version(&root);
-    if ready().as_deref() != staged.as_deref() || !staged.as_deref().is_some_and(|version| newer(version, env!("CARGO_PKG_VERSION"))) {
+    if ready().as_deref() != staged.as_deref() || !staged.as_deref().is_some_and(|version| newer(version, VERSION)) {
         return Ok(false);
     }
     swap(&root).map(|()| true)
@@ -713,9 +741,9 @@ mod tests {
                     stream.read_exact(&mut byte).unwrap();
                     request.push(byte[0]);
                 }
-                assert!(request.starts_with(b"GET /app/latest.json HTTP/1.1\r\n"));
+                assert!(request.starts_with(b"GET /hattr-latest.json HTTP/1.1\r\n"));
                 if recover {
-                    let body = format!(r#"{{"version":"{}"}}"#, env!("CARGO_PKG_VERSION"));
+                    let body = format!(r#"{{"version":"{}"}}"#, VERSION);
                     write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
                 }
             }
@@ -846,7 +874,7 @@ mod tests {
     #[test]
     #[ignore = "downloads the current release; runs real codesign on isolated bundles"]
     fn macos_unpack_preserves_release_signature_and_prepares_dev_builds() {
-        let version = env!("CARGO_PKG_VERSION");
+        let version = VERSION;
         let manifest: serde_json::Value = serde_json::from_str(&curl_text(&format!("{}/app/{version}/manifest.json", releases())).unwrap()).unwrap();
         let work = std::env::temp_dir().join(format!("herdr-signature-test-{}", std::process::id()));
         let signed = work.join("signed");
