@@ -164,14 +164,18 @@ pub fn open(text: &str, pass: &str) -> Result<Profile, String> {
     serde_json::from_slice(&plain).map_err(|_| "not a .hattr file".to_owned())
 }
 
-/// Writes a file only its owner can read.
+/// Writes a file only its owner can read (on Windows, the profile folder's
+/// own permissions already keep it to its owner).
 pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    use std::os::unix::fs::OpenOptionsExt;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
     let temp = path.with_extension("new");
-    let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&temp)?;
+    let mut open = std::fs::OpenOptions::new();
+    open.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o600);
+    let mut f = open.open(&temp)?;
     f.write_all(bytes)?;
     f.sync_all()?;
     std::fs::rename(temp, path)
@@ -180,7 +184,8 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
 /// `$name` from the environment, else `~/.config/<dir>`.
 pub fn home_dir(env: &str, dir: &str) -> PathBuf {
     std::env::var_os(env).map(PathBuf::from).unwrap_or_else(|| {
-        PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config").join(dir)
+        // HOME, or the profile folder on Windows.
+        std::env::home_dir().unwrap_or_default().join(".config").join(dir)
     })
 }
 
