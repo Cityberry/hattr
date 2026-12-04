@@ -145,7 +145,18 @@ scripts/install-hattr-macos
 (`hattr-app do yayla.list`). For a throwaway run while developing, use
 `scripts/hattr-dev up` (fully isolated under `/var/tmp/hattr-dev`).
 
-Linux and Windows builds aren't packaged yet.
+## Platforms
+
+| | Hattr app (desktop) | herdr-core | Server with no open port (hattr-gate) |
+|---|---|---|---|
+| macOS, Apple silicon | ✅ release, updates itself | ✅ | — (reach a Mac over ssh) |
+| macOS, Intel | ❌ not built | ✅ | — |
+| Linux x86_64 / arm64 | ⏳ builds from source (Herdr's code runs there); no Hattr release yet | ✅ | ✅ release |
+| Windows x86_64 | ⏳ builds from source; no Hattr release yet; Set up a server needs a Unix shell | ✅ | — |
+
+herdr-core is Herdr's own: every Hattr installs and updates it from Herdr's
+releases, on the Mac and on every machine it adds (Settings › Machines ›
+Update). Servers added over ssh work on any platform herdr-core runs on.
 
 ## Contributing
 

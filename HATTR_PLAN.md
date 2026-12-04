@@ -189,6 +189,14 @@ Son faz (yan iş): ultralite **hattr-os** — sadece Hattr + Chrome, çok hızl�
   gerekecek (`releases.rs`'teki URL env ile değişiyor). Sıradaki: core güncellemesiyle
   birlikte tetikleme + uygulamanın kendini, sunucudaki ve Mac'teki core'u güncellemesi.
 
+### Faz 6b — Platformlar (durum 2026-12-04)
+- herdr-core: Herdr'ın release'i her yerde (linux x86_64/arm64, macOS arm/Intel, Windows x86_64).
+- Hattr app: release sadece macOS arm64. Linux/Windows için: `hattr_defaults` (Hattr.app'e
+  bakıyor) klasör adına göre, package/get-hattr, hattr-link build'i, welcome'da brew yerine
+  Node kurulumu, hattr-server (bash; Windows'ta yok) gerekiyor. Upstream Linux/Windows'u
+  zaten paketliyor (scripts/package), temel hazır. Intel Mac: upstream de yapmıyor.
+- hattr-gate (CF sunucu ucu): sadece Linux.
+
 ### Faz 7 — Mobil (iOS/iPadOS/Android)
 - Kaynak upstream'de yok. Mobil istemci gateway'e (Faz 6) WebSocket/TLS ile bağlanır; core yerel socket'te kalır.
 - Ara çözüm bugün: telefonda WireGuard app + AllowedIPs sadece sunucu subnet'leri (split tunnel) + SSH app.
