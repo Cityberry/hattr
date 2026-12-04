@@ -160,9 +160,12 @@ Adımlar: 5a-0 Workers VPC + WebSocket denemesi → 5a gate + istemci (CF yolu)
   kontrol edilir, Hattr eksikleri kurar (brew install node, wrangler login), hesap
   seçtirir (shared "hattr.setup"). Herdr varsa aktarma sayfası, yoksa sıfırdan.
   Cevap yoksa Welcome her açılışta gelir. README: Why Hattr + Getting started.
-İş modeli (ayrı konu, en son): ücretsiz = kendi CF hesabın; ayda $5 = biz
-alt alan adı + VPS + yönetilen tünel veririz.
-Son faz (yan iş): ultralite **hattr-os** — sadece Hattr + Chrome, çok hızlı.
+İş modeli, hattr-os, misafir erişimi, reseller paketi: [HATTR_ARCHIVE.md](HATTR_ARCHIVE.md) (hatırlatılmaz).
+
+### Sürüm yolu (öneri 2026-12-04)
+- 0.6 kendini güncelleme ✅ → 0.7 tüm platformlar → 0.8 sunucu araçları v2 (tmux, git,
+  GitHub/GitLab) → 0.9 senkron → **1.0.0 stable**. Mobil 1.x. Upstream Herdr 0.1.x'te;
+  Hattr'ın sürümü kendi yolunda.
 
 ### Faz 6 — Self-update
 - ✅ **Kendini güncelleme** (2026-12-04): `.github/workflows/hattr-release.yml` (sadece elle):
@@ -189,33 +192,45 @@ Son faz (yan iş): ultralite **hattr-os** — sadece Hattr + Chrome, çok hızl�
   gerekecek (`releases.rs`'teki URL env ile değişiyor). Sıradaki: core güncellemesiyle
   birlikte tetikleme + uygulamanın kendini, sunucudaki ve Mac'teki core'u güncellemesi.
 
-### Faz 6b — Platformlar (durum 2026-12-04)
-- herdr-core: Herdr'ın release'i her yerde (linux x86_64/arm64, macOS arm/Intel, Windows x86_64).
-- Hattr app: release sadece macOS arm64. Linux/Windows için: `hattr_defaults` (Hattr.app'e
-  bakıyor) klasör adına göre, package/get-hattr, hattr-link build'i, welcome'da brew yerine
-  Node kurulumu, hattr-server (bash; Windows'ta yok) gerekiyor. Upstream Linux/Windows'u
-  zaten paketliyor (scripts/package), temel hazır. Intel Mac: upstream de yapmıyor.
-- hattr-gate (CF sunucu ucu): sadece Linux.
+### Faz 6b — Tüm platformlar (kullanıcı kararı 2026-12-04: hepsi, GitHub Actions release'iyle)
+- Bugün: core her yerde (Herdr release'i). Hattr app release'i sadece macOS arm64;
+  hattr-gate sadece Linux (sunucu ucu, öyle kalacak).
+- **Linux** (x86_64 + arm64): `hattr-release.yml`'e job; klasör paketi (upstream'in
+  `scripts/package` düzeni) + `hattr/` (hattr-server, relay, Linux hattr-link). get-hattr
+  Linux'a kurar (~/.local/share/hattr + .desktop). Welcome: brew yerine Node kontrolü
+  (nvm ile kurabilir).
+- **Windows: WSL2 zorunlu.** Upstream'in WSL modunda "This computer" bir dağıtım; mod
+  exec'leri onun içinde çalışır. Böylece hattr-server (bash), wrangler (Node) ve Linux
+  hattr-link WSL içinde aynen çalışır. Welcome ilk adımı: WSL2 + dağıtım seçimi (upstream
+  ekranı). Paket: zip/klasör + PowerShell kurulum (`get-hattr.ps1`).
+- Ortak: Hattr ayarlarının tetiklenmesi `Hattr.app` adı yerine paketteki `hattr/`
+  klasörüne bakacak (`hattr_defaults`, `hattr_files`).
+- Intel Mac: upstream de çıkarmıyor; istenirse `macos-13` runner ile eklenir.
+
+### Faz 8 — Senkron (Termius tarzı, kullanıcı fikri 2026-12-04)
+- Ne: makineler, yaylalar (+ space etiketleri), ayarlar, .hattr bağlantıları cihazlar arası.
+- Nerede: kullanıcının kendi Cloudflare hesabı. **R2 kapalı geliyor** (test hesabında
+  "Please enable R2 through the Cloudflare Dashboard", code 10042; açarken kart istenebilir).
+  **Workers KV** ücretsiz planda hiçbir şey açmadan çalışıyor (1 GB, günde 100k okuma / 1k
+  yazma; config'ler için fazlasıyla yeter). Öneri: bir `hattr-sync` Worker + KV; R2 açıksa
+  ileride büyük dosyalar için.
+- Güvenlik: veriler cihazda şifrelenir (passphrase'ten türetilen anahtar, .hattr gibi);
+  Cloudflare sadece şifreli blob görür. Yeni cihaz = CF login + passphrase.
+- Çakışma: kayıt başına sürüm + son yazan kazanır; yayla id'leri cihazdan bağımsız olur
+  (4c'deki bilinen sınırı da çözer).
 
 ### Faz 7 — Mobil (iOS/iPadOS/Android)
 - Kaynak upstream'de yok. Mobil istemci gateway'e (Faz 6) WebSocket/TLS ile bağlanır; core yerel socket'te kalır.
 - Ara çözüm bugün: telefonda WireGuard app + AllowedIPs sadece sunucu subnet'leri (split tunnel) + SSH app.
 
-### Gelecek paket — Misafir erişimi (ertelendi, kullanıcı kararı 2026-12-04)
-- Core auth içermediği için **gateway**: yerel socket'i tutar, süreli/geri alınabilir token verir,
-  sadece `attach` (view-only'de `observe` zorlanır), `read`, `events` iletir, yayla/space kapsamına filtreler.
-- Hızlı alternatif MVP: `authorized_keys` + `restrict,pty,expiry-time,command=` ile tek pane paylaşımı.
-- Faz 5 ile: misafire sadece sshd/gateway portuna izinli kısıtlı WireGuard peer.
-
 ### Sunucuyu hazırla penceresi (ilk sürüm ✅ 2026-12-04, tasarım birlikte gelişecek)
 - `defaults/mods/server-tools`: kurulum bitince "Next: tools for it", sonra Settings ›
   Machines › Tools. Claude Code, Codex, Antigravity CLI (agy), Node.js (nvm), skills.sh
   (`npx skills add owner/repo -g -a claude-code -a codex -y`). Hepsi root'suz, home'a.
-- Sonra: plugin'ler, git/tmux/ripgrep gibi temel araçlar, giriş (login) yardımı.
-- Sonrası (iş modeli): bir VPS sağlayıcısıyla **reseller** anlaşması yapılacak. Hazır
-  image destekleyen bir sağlayıcıda Hattr + araçlar dahil **image'lı tam paket**
-  sunulacak, gelir **komisyon** üzerinden gelecek. Aşağıdaki "İş modeli" notuyla birlikte
-  düşünülecek.
+- Sıradaki (kullanıcı onayı 2026-12-04): **tmux** ve **git** kurulsun; **GitHub / GitLab
+  bağlansın** (gh / glab CLI'ları + sunucuda tarayıcısız giriş: cihaz kodu). tmux'un resmi
+  root'suz binary'si yok: sudo varsa apt, yoksa conda-forge (micromamba) ile home'a.
+- Sonra: plugin'ler, giriş (login) yardımı.
 
 ## 4c. Bilinen sınırlar (Faz 2 incelemesi)
 - Yayla id'leri Mac'e özel, etiket (`rest.yayla`) ise core'da paylaşılıyor: başka Mac'in etiketi burada
