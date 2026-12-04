@@ -29,6 +29,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 repo=$PWD
+# Node from nvm where there's one (Linux, WSL): wrangler runs with npx.
+if [[ -s $HOME/.nvm/nvm.sh ]]; then set +eu; source "$HOME/.nvm/nvm.sh" >/dev/null 2>&1; set -eu; fi
 WRANGLER=(npx -y wrangler@4.170.0)
 export WRANGLER_SEND_METRICS=false # Hattr sends no usage data, nor does wrangler for it
 link_home=${HATTR_LINK_HOME:-$HOME/.config/hattr-link}
@@ -72,6 +74,8 @@ api() { # METHOD PATH: Cloudflare API with wrangler's own login
   curl -fsS -X "$1" -H "Authorization: Bearer $token" "https://api.cloudflare.com/client/v4/accounts/$account$2"
 }
 
+sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
+
 # --- add ----------------------------------------------------------------------
 add_server() {
   [[ -n $ssh_cmd ]] || die "add needs --ssh 'ssh user@host' (used once, to set the server up)"
@@ -102,7 +106,7 @@ add_server() {
     if curl -fsSL --retry 2 -o "$tmp/gate" "$dl/hattr-gate-${target%%-*}-linux-musl" \
       && curl -fsSL --retry 2 -o "$tmp/sums" "$dl/SHA256SUMS"; then
       local want; want=$(awk -v f="hattr-gate-${target%%-*}-linux-musl" '$2==f {print $1}' "$tmp/sums")
-      [[ -n $want && $(shasum -a 256 "$tmp/gate" | cut -d' ' -f1) == "$want" ]] || die "the downloaded hattr-gate doesn't match SHA256SUMS"
+      [[ -n $want && $(sha256 "$tmp/gate") == "$want" ]] || die "the downloaded hattr-gate doesn't match SHA256SUMS"
       chmod +x "$tmp/gate" && mv -f "$tmp/gate" "$gate_bin"
     else
       say "Mac: no hattr-gate $version release yet, building it"

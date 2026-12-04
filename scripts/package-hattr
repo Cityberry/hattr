@@ -1,9 +1,12 @@
 #!/bin/bash
-# HATTR: packs a release of Hattr for macOS, from what cargo built:
+# HATTR: packs a release of Hattr for this OS, from what cargo built:
 #
 #   HATTR_RELEASE=1 cargo build --release            (the app, updating itself)
 #   cargo build --release -p hattr-tunnel --bin hattr-link
-#   scripts/package-hattr   ->  dist/Hattr-macos-<arch>.tar.gz (Hattr.app, ad hoc signed)
+#   scripts/package-hattr   ->  dist/Hattr-<os>-<arch>.tar.gz
+#
+# macOS: Hattr.app, ad hoc signed. Linux: a folder hattr/ with herdr-app, its
+# icon and hattr-files/ (the update swaps the whole folder).
 #
 # Nothing about the person inside: the app sets its own core session, folder
 # and id (main.rs hattr_defaults) and finds PATH itself. Resources/hattr holds
@@ -11,24 +14,48 @@
 # scripts/hattr-server, crates/hattr-tunnel/relay/index.js, target/release/hattr-link.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-[[ $(uname -s) == Darwin ]] || { echo "package-hattr: macOS only" >&2; exit 1; }
+case $(uname -s) in Darwin) os=macos ;; Linux) os=linux ;; *) echo "package-hattr: macOS or Linux" >&2; exit 1 ;; esac
 
 version=$(tr -d '[:space:]' < HATTR_VERSION)
 arch=$(uname -m); [[ $arch == arm64 ]] && arch=aarch64
+for notice in LICENSE THIRD-PARTY-NOTICES; do [[ -s $notice ]] || { echo "package-hattr: $notice is missing" >&2; exit 1; }; done
 bin=${HATTR_TARGET_DIR:-target/release}
 [[ -x $bin/herdr-app && -x $bin/hattr-link ]] || { echo "package-hattr: build the app and hattr-link first (see the top of this file)" >&2; exit 1; }
 [[ $("$bin/herdr-app" --version) == "herdr-app $version" ]] || { echo "package-hattr: $bin/herdr-app isn't Hattr $version" >&2; exit 1; }
 
+# What Set up a server runs, laid out like the repo.
+files() {
+  mkdir -p "$1/scripts" "$1/crates/hattr-tunnel/relay" "$1/target/release"
+  cp HATTR_VERSION "$1/"
+  cp scripts/hattr-server "$1/scripts/"
+  cp crates/hattr-tunnel/relay/index.js "$1/crates/hattr-tunnel/relay/"
+  cp "$bin/hattr-link" "$1/target/release/"
+}
+
+mkdir -p dist
+out=dist/Hattr-$os-$arch.tar.gz
+if [[ $os == linux ]]; then
+  rm -rf dist/hattr
+  dir=dist/hattr
+  mkdir -p "$dir"
+  cp "$bin/herdr-app" "$dir/"
+  # The update finds its folder by this icon (src/update.rs find_root).
+  cp assets/icons/hattr-icon.svg "$dir/herdr-app.svg"
+  cp LICENSE THIRD-PARTY-NOTICES "$dir/"
+  files "$dir/hattr-files"
+  tar -czf "$out" -C dist hattr
+  echo "$out"
+  exit 0
+fi
+
 rm -rf dist/Hattr.app
 app=dist/Hattr.app
 res=$app/Contents/Resources/hattr
-mkdir -p "$app/Contents/MacOS" "$res/scripts" "$res/crates/hattr-tunnel/relay" "$res/target/release"
+mkdir -p "$app/Contents/MacOS"
 cp "$bin/herdr-app" "$app/Contents/MacOS/Hattr"
 cp assets/icons/HATTR.icns "$app/Contents/Resources/HATTR.icns"
-cp HATTR_VERSION "$res/"
-cp scripts/hattr-server "$res/scripts/"
-cp crates/hattr-tunnel/relay/index.js "$res/crates/hattr-tunnel/relay/"
-cp "$bin/hattr-link" "$res/target/release/"
+cp LICENSE THIRD-PARTY-NOTICES "$app/Contents/Resources/"
+files "$res"
 
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -54,6 +81,5 @@ codesign --force --sign - "$res/target/release/hattr-link"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 
-out=dist/Hattr-macos-$arch.tar.gz
 tar -czf "$out" -C dist Hattr.app
 echo "$out"

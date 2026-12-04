@@ -104,15 +104,11 @@ fn prepare_wsl_check() -> Result<(), String> {
     Ok(())
 }
 
-/// HATTR: started from Hattr.app (Finder, the Dock, a downloaded release), it is
-/// Hattr: its own core session, app folder and id, next to Herdr's and never
+/// HATTR: started from a Hattr package (Hattr.app; the hattr folder on Linux and
+/// Windows; a downloaded release or scripts/install-hattr-macos), it is Hattr: its own core session, app folder and id, next to Herdr's and never
 /// over them. What's set already wins (scripts/hattr-dev, scripts/hattr-fresh).
 fn hattr_defaults() {
-    let in_bundle = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.canonicalize().ok())
-        .is_some_and(|exe| exe.ancestors().any(|dir| dir.file_name().is_some_and(|n| n.eq_ignore_ascii_case("Hattr.app"))));
-    if !in_bundle {
+    if update::hattr_package().is_none() {
         return;
     }
     let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();

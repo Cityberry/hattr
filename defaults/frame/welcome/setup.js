@@ -4,11 +4,12 @@
 // The answer lives in shared "hattr.setup": { use: "local" | "remote", account }.
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { exec, shared, setShared, updates } from "herdr";
+import { exec, shared, setShared, updates, window } from "herdr";
 
 const repo = () => updates().hattr?.files ?? updates().hattr?.repo ?? ""; // the repo, or the release bundle's copy
 
-export const WRANGLER = "WRANGLER_SEND_METRICS=false npx -y wrangler@4.170.0"; // Hattr sends no usage data, nor does wrangler for it
+// nvm's Node first, where there is one (Linux, WSL).
+export const WRANGLER = '[ -s "$HOME/.nvm/nvm.sh" ] && . "$HOME/.nvm/nvm.sh" >/dev/null 2>&1; WRANGLER_SEND_METRICS=false npx -y wrangler@4.170.0'; // Hattr sends no usage data, nor does wrangler for it
 const W = (name) => `mods/workspace-chrome/${name}.svg`;
 const sh = (line, timeout = 120000) => exec("sh", ["-c", line], { timeout });
 const ZIG = '"${ZIG:-$HOME/.local/zig/zig-aarch64-macos-0.16.0/zig}"';
@@ -19,11 +20,15 @@ const save = (patch) => setShared("hattr.setup", { ...setup(), ...patch });
 
 // What remote needs, in order; each knows how to check itself and, where it
 // can, how to fix itself.
+// macOS gets Node from Homebrew; Linux (and Windows' WSL) from nvm, in the home, no root.
+const MAC = window()?.platform === "macos";
+const NVM = '[ -s "$HOME/.nvm/nvm.sh" ] && . "$HOME/.nvm/nvm.sh" >/dev/null 2>&1; ';
 const NEEDS = [
-  { id: "brew", title: "Homebrew", why: "Installs Node for you.",
-    check: "command -v brew || [ -x /opt/homebrew/bin/brew ] || [ -x /usr/local/bin/brew ]", fix: null, help: "Install it from brew.sh (it asks for your Mac password), then check again." },
+  ...(MAC ? [{ id: "brew", title: "Homebrew", why: "Installs Node for you.",
+    check: "command -v brew || [ -x /opt/homebrew/bin/brew ] || [ -x /usr/local/bin/brew ]", fix: null, help: "Install it from brew.sh (it asks for your Mac password), then check again." }] : []),
   { id: "node", title: "Node.js", why: "Runs wrangler, Cloudflare's own tool. Nothing else uses it.",
-    check: "command -v npx", fix: "PATH=/opt/homebrew/bin:/usr/local/bin:$PATH brew install node" },
+    check: NVM + "command -v npx", fix: MAC ? "PATH=/opt/homebrew/bin:/usr/local/bin:$PATH brew install node"
+      : "curl -fsSL -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.41.0/install.sh | bash && . \"$HOME/.nvm/nvm.sh\" && nvm install 22" },
   // Needed only while hattr-gate has no release to download (.github/workflows/hattr-release.yml).
   { id: "build", title: "hattr-gate for your servers", why: "Downloaded from Hattr's releases; built here (with Rust and Zig) when there is none yet.",
     check: () => `v=$(tr -d '[:space:]' < "${repo()}/HATTR_VERSION"); curl -fsIL -o /dev/null --max-time 15 "https://github.com/Cityberry/hattr/releases/download/hattr-v$v/SHA256SUMS" || { command -v cargo >/dev/null && [ -x ${ZIG} ]; }`,

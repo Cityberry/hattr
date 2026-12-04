@@ -49,7 +49,7 @@ fn find_root() -> Option<PathBuf> {
 }
 
 /// The folder or bundle name inside a release tarball.
-const PACKED: &str = if cfg!(target_os = "macos") { "Hattr.app" } else { "herdr-app" };
+const PACKED: &str = if cfg!(target_os = "macos") { "Hattr.app" } else { "hattr" };
 
 fn beside(root: &Path, suffix: &str) -> PathBuf {
     let mut name = root.file_name().unwrap_or_default().to_os_string();
@@ -154,8 +154,23 @@ fn hattr_files() -> Option<String> {
     if let Some(repo) = source_repo() {
         return Some(repo.to_owned());
     }
-    let files = root()?.join("Contents/Resources/hattr");
+    let files = hattr_package()?;
     files.join("scripts/hattr-server").is_file().then(|| files.to_string_lossy().into_owned())
+}
+
+/// HATTR: this program's package's Hattr files, when it runs from one:
+/// Hattr.app/Contents/Resources/hattr (macOS), hattr/hattr-files (Linux, Windows).
+/// A Hattr.app from scripts/install-hattr-macos has none but is Hattr all the same.
+pub fn hattr_package() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?.canonicalize().ok()?;
+    let dir = exe.parent()?;
+    if cfg!(target_os = "macos") {
+        let bundle = dir.parent()?.parent()?;
+        let named = bundle.file_name().is_some_and(|n| n.eq_ignore_ascii_case("Hattr.app"));
+        return named.then(|| bundle.join("Contents/Resources/hattr"));
+    }
+    let files = dir.join("hattr-files");
+    files.join("HATTR_VERSION").is_file().then_some(files)
 }
 
 /// For the settings screen: both programs, what's waiting, when we last looked.
