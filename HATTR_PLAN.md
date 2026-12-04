@@ -164,11 +164,7 @@ Adımlar: 5a-0 Workers VPC + WebSocket denemesi → 5a gate + istemci (CF yolu)
 alt alan adı + VPS + yönetilen tünel veririz.
 Son faz (yan iş): ultralite **hattr-os** — sadece Hattr + Chrome, çok hızlı.
 
-### Faz 6 — Misafir erişimi (~2-3 oturum)
-- Core auth içermediği için **gateway**: yerel socket'i tutar, süreli/geri alınabilir token verir,
-  sadece `attach` (view-only'de `observe` zorlanır), `read`, `events` iletir, yayla/space kapsamına filtreler.
-- Hızlı alternatif MVP: `authorized_keys` + `restrict,pty,expiry-time,command=` ile tek pane paylaşımı.
-- Faz 5 ile: misafire sadece sshd/gateway portuna izinli kısıtlı WireGuard peer.
+### Faz 6 — Self-update
 - **Self-update + core güncellemesi** (kullanıcı notu 2026-12-03): Hattr kendini
   repodan derlemeden güncelleyebilsin (imzalı release / indirme), herdr-core
   güncellemesiyle birlikte düşün. Şimdilik Ayarlar › Updates: GitHub'dan çek + derle.
@@ -176,6 +172,12 @@ Son faz (yan iş): ultralite **hattr-os** — sadece Hattr + Chrome, çok hızl�
 ### Faz 7 — Mobil (iOS/iPadOS/Android)
 - Kaynak upstream'de yok. Mobil istemci gateway'e (Faz 6) WebSocket/TLS ile bağlanır; core yerel socket'te kalır.
 - Ara çözüm bugün: telefonda WireGuard app + AllowedIPs sadece sunucu subnet'leri (split tunnel) + SSH app.
+
+### Gelecek paket — Misafir erişimi (ertelendi, kullanıcı kararı 2026-12-04)
+- Core auth içermediği için **gateway**: yerel socket'i tutar, süreli/geri alınabilir token verir,
+  sadece `attach` (view-only'de `observe` zorlanır), `read`, `events` iletir, yayla/space kapsamına filtreler.
+- Hızlı alternatif MVP: `authorized_keys` + `restrict,pty,expiry-time,command=` ile tek pane paylaşımı.
+- Faz 5 ile: misafire sadece sshd/gateway portuna izinli kısıtlı WireGuard peer.
 
 ## 4c. Bilinen sınırlar (Faz 2 incelemesi)
 - Yayla id'leri Mac'e özel, etiket (`rest.yayla`) ise core'da paylaşılıyor: başka Mac'in etiketi burada

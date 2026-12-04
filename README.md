@@ -112,7 +112,7 @@ You can change your answer later: Settings › Machines › *Setup*.
   commits, then pulls and builds the new Hattr for you.
 - **Servers with no open port.** See [Getting started](#getting-started).
 
-Coming next: guest access, self-updating releases and the phone. See [HATTR_PLAN.md](HATTR_PLAN.md) (in Turkish).
+Coming next: self-updating releases and the phone. See [HATTR_PLAN.md](HATTR_PLAN.md) (in Turkish).
 
 ## Install (macOS, from source)
 
