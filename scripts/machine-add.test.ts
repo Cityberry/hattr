@@ -13,7 +13,7 @@ function setup(result: any) {
   const timers: ((cx: any) => void)[] = [];
   let task: Promise<void>;
   const values = {
-    View: class {}, div() {}, svg() {}, TextView: {}, v_flex() {}, h_flex() {},
+    View: class {}, div() {}, svg() {}, TextView: {}, v_flex() {}, h_flex() {}, Cloud: class { sshInput = { set_value() {} }; nameInput = { set_value() {} }; renderFile() {} renderServer() {} }, 
     InputState: { new: () => ({ on() {}, focus() {}, set_value() {} }) }, Input: {},
     home: () => "/home/test", readTextFile: async () => null,
     theme() {}, props: () => ({}), closeOverlay() {},
@@ -137,7 +137,7 @@ async function hostsUnder(prefix: string) {
     await writeFile(join(home, ".ssh", "config.d", "a-work"), "Host work\n  HostName 10.0.0.1\n");
     await writeFile(join(home, ".ssh", "config.d", "b-lab"), "Host lab\n");
     const values = {
-      View: class {}, div() {}, svg() {}, TextView: {}, v_flex() {}, h_flex() {}, InputState: {}, Input: {},
+      View: class {}, div() {}, svg() {}, TextView: {}, v_flex() {}, h_flex() {}, InputState: {}, Input: {}, Cloud: class { sshInput = { set_value() {} }; nameInput = { set_value() {} }; renderFile() {} renderServer() {} }, 
       hc() {}, theme() {}, props: () => ({}), closeOverlay() {}, openOverlay() {},
       home: () => home,
       readTextFile: (file: string) => readFile(file, "utf8"),
