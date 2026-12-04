@@ -17,6 +17,10 @@
 #   --out DIR      where NAME.hattr goes (default: here); its passphrase is
 #                  printed: use both to add this server to another Mac
 #
+# hattr-gate comes from this repo's release hattr-gate-v<crates/hattr-tunnel
+# version> (.github/workflows/hattr-gate.yml), checked against its SHA256SUMS.
+# Without that release, or with HATTR_BUILD=1, it's built here (Rust + Zig).
+#
 # What it makes (all named hattr-NAME / hattr-relay-NAME):
 #   Cloudflare: a tunnel, a Workers VPC service, a relay Worker on workers.dev
 #   server:     ~/.local/bin/{cloudflared,hattr-gate}, ~/.config/hattr-gate,
@@ -86,14 +90,36 @@ add_server() {
   esac
   [[ $(on_server uname -s) == Linux ]] || die "server is not Linux"
 
-  say "Mac: building hattr-gate for $arch"
-  export ZIG=${ZIG:-$HOME/.local/zig/zig-aarch64-macos-0.16.0/zig}
-  export PATH=$(dirname "$ZIG"):$HOME/.cargo/bin:$PATH
-  command -v cargo-zigbuild >/dev/null || cargo install cargo-zigbuild --locked >&2
-  rustup target add --toolchain 1.95.0 "$target" >/dev/null 2>&1 || true
-  cargo +1.95.0 zigbuild -q --release -p hattr-tunnel --bin hattr-gate --target "$target" >&2
-  cargo +1.95.0 build -q --release -p hattr-tunnel --bin hattr-link >&2
-  gate_bin="$repo/target/$target/release/hattr-gate"
+  # The released hattr-gate matching this version; built here only without one
+  # (or with HATTR_BUILD=1), which needs Rust and Zig.
+  local version; version=$(sed -n 's/^version = "\(.*\)"/\1/p' crates/hattr-tunnel/Cargo.toml | head -1)
+  local dl="https://github.com/Cityberry/hattr/releases/download/hattr-gate-v$version" cache="$link_home/.gate"
+  gate_bin="$cache/hattr-gate-$version-${target%%-*}"
+  if [[ -z ${HATTR_BUILD:-} && ! -x $gate_bin ]]; then
+    say "Mac: downloading hattr-gate $version for $arch"
+    mkdir -p "$cache"
+    local tmp; tmp=$(mktemp -d)
+    if curl -fsSL --retry 2 -o "$tmp/gate" "$dl/hattr-gate-${target%%-*}-linux-musl" \
+      && curl -fsSL --retry 2 -o "$tmp/sums" "$dl/SHA256SUMS"; then
+      local want; want=$(awk -v f="hattr-gate-${target%%-*}-linux-musl" '$2==f {print $1}' "$tmp/sums")
+      [[ -n $want && $(shasum -a 256 "$tmp/gate" | cut -d' ' -f1) == "$want" ]] || die "the downloaded hattr-gate doesn't match SHA256SUMS"
+      chmod +x "$tmp/gate" && mv -f "$tmp/gate" "$gate_bin"
+    else
+      say "Mac: no hattr-gate $version release yet, building it"
+    fi
+    rm -rf "$tmp"
+  fi
+  if [[ -n ${HATTR_BUILD:-} || ! -x $gate_bin ]]; then
+    say "Mac: building hattr-gate for $arch"
+    export ZIG=${ZIG:-$HOME/.local/zig/zig-aarch64-macos-0.16.0/zig}
+    export PATH=$(dirname "$ZIG"):$HOME/.cargo/bin:$PATH
+    command -v cargo >/dev/null && [[ -x $ZIG ]] || die "no hattr-gate release to download, and building it needs Rust and Zig"
+    command -v cargo-zigbuild >/dev/null || cargo install cargo-zigbuild --locked >&2
+    rustup target add --toolchain 1.95.0 "$target" >/dev/null 2>&1 || true
+    cargo +1.95.0 zigbuild -q --release -p hattr-tunnel --bin hattr-gate --target "$target" >&2
+    gate_bin="$repo/target/$target/release/hattr-gate"
+  fi
+  command -v hattr-link >/dev/null || cargo +1.95.0 build -q --release -p hattr-tunnel --bin hattr-link >&2
   link_bin=$(command -v hattr-link || echo "$repo/target/release/hattr-link")
 
   if [[ -z $tunnel ]]; then

@@ -66,9 +66,11 @@ export class Cloud {
   }
 
   // Finished: say it in a notification and go back to where the person was.
-  finish(name) {
+  // A server set up from zero goes on to what its agents need (server-tools).
+  finish(name, ready) {
     toast({ title: `${name} is added`, body: "Reached through Cloudflare, with no open port.", level: "success" });
     this.frame.close?.();
+    if (ready) this.frame.next?.(name);
   }
 
   async saveFile() {
@@ -261,7 +263,7 @@ export class Cloud {
         .child(div().w(170).child(this.field(t, "Name here", this.nameInput, "name")))
         .child(div().flex_1())
         .child(this.state === "done"
-          ? this.button(t, "mc-done", "Done", true, () => this.finish(this.result?.name ?? ""))
+          ? this.button(t, "mc-done", "Next: tools for it", true, () => this.finish(this.result?.name ?? "", true))
           : this.button(t, "mc-setup", "Set it up", true, (_e, cx) => cx.spawn(async (cx) => this.setUp(cx)), !ready)))
       .when(Boolean(this.accounts), (el) => el.child(v_flex().gap(4)
         .children(this.accounts.map(([id, label]) => h_flex().id(`mc-acct-${id}`).h(30).px(10).gap(8).items_center().rounded(7)
