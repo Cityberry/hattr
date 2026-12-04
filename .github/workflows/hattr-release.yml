@@ -3,6 +3,7 @@
 #
 # Release hattr-v<HATTR_VERSION>, marked latest, with:
 #   Hattr-macos-aarch64.tar.gz     the app (ad hoc signed); scripts/get-hattr installs it
+#   Hattr-linux-{x86_64,aarch64}.tar.gz   the app for Linux (a folder)
 #   hattr-gate-{x86_64,aarch64}-linux-musl   for servers; scripts/hattr-server downloads it
 #   SHA256SUMS
 #   hattr-latest.json              what installed Hattrs check every hour to update themselves
@@ -15,6 +16,11 @@ name: hattr-release
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish the release (off: only build, to check)"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -57,8 +63,15 @@ jobs:
           path: out/*
           if-no-files-found: error
 
-  mac:
-    runs-on: macos-15
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: macos-aarch64, runner: macos-15 }
+          - { target: linux-x86_64, runner: ubuntu-22.04 }
+          - { target: linux-aarch64, runner: ubuntu-22.04-arm }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -71,6 +84,14 @@ jobs:
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: ${{ env.ZIG_VERSION }}
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        timeout-minutes: 10
+        run: |
+          scripts/ci-apt \
+            pkg-config clang libclang-dev \
+            libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libvulkan-dev libfontconfig-dev libfreetype-dev
       - name: Build Hattr
         run: |
           export ZIG=$(command -v zig)
@@ -79,12 +100,13 @@ jobs:
           scripts/package-hattr
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: mac
-          path: dist/Hattr-macos-aarch64.tar.gz
+          name: app-${{ matrix.target }}
+          path: dist/Hattr-${{ matrix.target }}.tar.gz
           if-no-files-found: error
 
   publish:
-    needs: [gate, mac]
+    needs: [gate, app]
+    if: inputs.publish
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -104,12 +126,12 @@ jobs:
           version=$(tr -d '[:space:]' < HATTR_VERSION)
           tag="hattr-v$version"
           cd out
-          sha256sum Hattr-macos-aarch64.tar.gz hattr-gate-* > SHA256SUMS
+          sha256sum Hattr-*.tar.gz hattr-gate-* > SHA256SUMS
           cat SHA256SUMS
-          app_sha=$(awk '$2 == "Hattr-macos-aarch64.tar.gz" { print $1 }' SHA256SUMS)
-          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/Hattr-macos-aarch64.tar.gz"
-          jq -n --arg v "$version" --arg url "$url" --arg sha "$app_sha" \
-            '{version: $v, targets: {"macos-aarch64": {url: $url, sha256: $sha}}}' > hattr-latest.json
+          # One entry per app build: what installed Hattrs download (src/update.rs target()).
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag"
+          awk -v base="$base" '$2 ~ /^Hattr-.*\.tar\.gz$/ { t = $2; sub(/^Hattr-/, "", t); sub(/\.tar\.gz$/, "", t); print t, base "/" $2, $1 }' SHA256SUMS \
+            | jq -R -s --arg v "$version" '{version: $v, targets: (split("\n") | map(select(length > 0) | split(" ") | {key: .[0], value: {url: .[1], sha256: .[2]}}) | from_entries)}' > hattr-latest.json
           cat hattr-latest.json
           notes=$(awk -v v="$version" '$0 ~ "^## \\[" v "\\]" {on=1; next} /^## \[/ {on=0} on' ../HATTR_CHANGELOG.md)
           if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then

@@ -1,40 +1,67 @@
 #!/bin/sh
-# HATTR: installs the latest Hattr release on this Mac, no build needed:
+# HATTR: installs the latest Hattr release, no build needed:
 #
 #   curl -fsSL https://raw.githubusercontent.com/Cityberry/hattr/main/scripts/get-hattr | sh
 #
-# Puts Hattr.app in ~/Applications (next to Herdr, never over it), checked
-# against the release's SHA256SUMS, and opens it. From then on Hattr updates
-# itself (Settings › Updates). An existing Hattr.app stays unless HATTR_FORCE=1.
+# macOS (Apple silicon): Hattr.app in ~/Applications, next to Herdr, never over it.
+# Linux (x86_64, arm64): ~/.local/share/hattr, a `hattr` command in ~/.local/bin
+# and a menu entry. Windows: run it inside WSL2 for now (see the README).
+# Checked against the release's SHA256SUMS, then opened. From then on Hattr
+# updates itself (Settings › Updates). An existing install stays unless HATTR_FORCE=1.
 set -eu
 releases=${HATTR_RELEASES_URL:-https://github.com/Cityberry/hattr/releases/latest/download}
-app="$HOME/Applications/Hattr.app"
 
-[ "$(uname -s)" = Darwin ] || { echo "Hattr is for macOS (Apple silicon) for now." >&2; exit 1; }
-[ "$(uname -m)" = arm64 ] || { echo "Hattr is for Apple silicon Macs for now." >&2; exit 1; }
+case "$(uname -s)-$(uname -m)" in
+  Darwin-arm64) os=macos arch=aarch64 app="$HOME/Applications/Hattr.app" packed=Hattr.app ;;
+  Linux-x86_64 | Linux-amd64) os=linux arch=x86_64 app="$HOME/.local/share/hattr" packed=hattr ;;
+  Linux-aarch64 | Linux-arm64) os=linux arch=aarch64 app="$HOME/.local/share/hattr" packed=hattr ;;
+  Darwin-*) echo "Hattr is for Apple silicon Macs for now." >&2; exit 1 ;;
+  *) echo "Hattr runs on macOS (Apple silicon) and Linux (x86_64, arm64)." >&2; exit 1 ;;
+esac
 if [ -d "$app" ] && [ -z "${HATTR_FORCE:-}" ]; then
   echo "Hattr is already in $app: it updates itself (Settings › Updates)." >&2
   echo "To install over it anyway: HATTR_FORCE=1 (keeps your settings and machines)." >&2
   exit 1
 fi
+sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-file=Hattr-macos-aarch64.tar.gz
+file=Hattr-$os-$arch.tar.gz
 echo "Downloading Hattr…"
 curl -fsSL --retry 2 -o "$tmp/$file" "$releases/$file"
 curl -fsSL --retry 2 -o "$tmp/SHA256SUMS" "$releases/SHA256SUMS"
 want=$(awk -v f="$file" '$2 == f { print $1 }' "$tmp/SHA256SUMS")
-have=$(shasum -a 256 "$tmp/$file" | cut -d' ' -f1)
-[ -n "$want" ] && [ "$want" = "$have" ] || { echo "The download doesn't match SHA256SUMS: not installing it." >&2; exit 1; }
+[ -n "$want" ] && [ "$want" = "$(sha256 "$tmp/$file")" ] || { echo "The download doesn't match SHA256SUMS: not installing it." >&2; exit 1; }
 
 tar -xzf "$tmp/$file" -C "$tmp"
-codesign --verify --strict "$tmp/Hattr.app"
-mkdir -p "$HOME/Applications"
+[ "$os" = macos ] && codesign --verify --strict "$tmp/$packed"
+mkdir -p "$(dirname "$app")"
 rm -rf "$app.old"
 [ -d "$app" ] && mv "$app" "$app.old"
-mv "$tmp/Hattr.app" "$app"
+mv "$tmp/$packed" "$app"
 rm -rf "$app.old"
-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app" 2>/dev/null || true
-echo "Installed $app ($("$app/Contents/MacOS/Hattr" --version | sed 's/^herdr-app /Hattr /'))."
-[ -n "${HATTR_NO_OPEN:-}" ] || open "$app"
+
+if [ "$os" = macos ]; then
+  exe="$app/Contents/MacOS/Hattr"
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$app" 2>/dev/null || true
+else
+  exe="$app/herdr-app"
+  mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications"
+  # A command and a menu entry; the app is Hattr because it runs from this folder.
+  ln -sf "$exe" "$HOME/.local/bin/hattr"
+  cat > "$HOME/.local/share/applications/hattr.desktop" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Hattr
+Comment=Terminals and coding agents, on this computer and your servers
+Exec=$exe
+Icon=$app/herdr-app.svg
+Terminal=false
+Categories=Development;TerminalEmulator;
+StartupWMClass=hattr
+DESKTOP
+fi
+echo "Installed $app ($("$exe" --version | sed 's/^herdr-app /Hattr /'))."
+[ -n "${HATTR_NO_OPEN:-}" ] && exit 0
+if [ "$os" = macos ]; then open "$app"; else (nohup "$exe" >/dev/null 2>&1 &); fi
