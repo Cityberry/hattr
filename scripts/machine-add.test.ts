@@ -15,7 +15,7 @@ function setup(result: any) {
   const values = {
     View: class {}, div() {}, svg() {}, TextView: {}, v_flex() {}, h_flex() {}, Cloud: class { sshInput = { set_value() {} }; nameInput = { set_value() {} }; renderFile() {} renderServer() {} }, 
     InputState: { new: () => ({ on() {}, focus() {}, set_value() {} }) }, Input: {},
-    home: () => "/home/test", readTextFile: async () => null,
+    home: () => "/home/test", readTextFile: async () => null, run() {}, pickFolder: async () => null, notify() {},
     theme() {}, props: () => ({}), closeOverlay() {},
     openOverlay: (...args: unknown[]) => overlays.push(args),
     exec: async (_cmd: string, _args: string[], options: any) => {
@@ -138,7 +138,7 @@ async function hostsUnder(prefix: string) {
     await writeFile(join(home, ".ssh", "config.d", "b-lab"), "Host lab\n");
     const values = {
       View: class {}, div() {}, svg() {}, TextView: {}, v_flex() {}, h_flex() {}, InputState: {}, Input: {}, Cloud: class { sshInput = { set_value() {} }; nameInput = { set_value() {} }; renderFile() {} renderServer() {} }, 
-      hc() {}, theme() {}, props: () => ({}), closeOverlay() {}, openOverlay() {},
+      hc() {}, run() {}, theme() {}, props: () => ({}), closeOverlay() {}, openOverlay() {},
       home: () => home,
       readTextFile: (file: string) => readFile(file, "utf8"),
       exec: async (program: string, args: string[]) => {

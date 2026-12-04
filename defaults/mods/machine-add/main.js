@@ -8,7 +8,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView } from "gpui-base";
-import { hc, exec, home, readTextFile, theme, props, closeOverlay } from "herdr";
+import { hc, exec, home, readTextFile, theme, props, closeOverlay, run } from "herdr";
 import { Cloud } from "./cloud.js";
 
 const I = (name) => `mods/workspace-chrome/${name}.svg`;
@@ -81,7 +81,10 @@ export default class MachineAdd extends View {
     // with mod.open {name: "machine-add", props: {mode: "file" | "server", ssh?, name?, file?}}.
     const asked = props()?.mode;
     this.mode = ["file", "server"].includes(asked) ? asked : "ssh";
-    this.cloud = new Cloud(() => cx.notify(), () => this.hosts);
+    this.cloud = new Cloud(() => cx.notify(), () => this.hosts, {
+      hold: (held) => run("overlay.hold", { id: props().overlay, held }),
+      close: () => this.close(),
+    });
     if (props()?.ssh) this.cloud.sshInput.set_value(String(props().ssh));
     if (props()?.name) this.cloud.nameInput.set_value(String(props().name));
     if (props()?.file) this.cloud.file = String(props().file);
@@ -240,8 +243,13 @@ export default class MachineAdd extends View {
     closeOverlay(props().overlay);
   }
 
+  // HATTR: setting a server up or adding one from a file: stay open till it's done.
+  working() {
+    return this.cloud?.state === "working";
+  }
+
   key(e, cx) {
-    if (e.key === "escape") { this.close(); cx.stop_propagation(); }
+    if (e.key === "escape" && !this.working()) { this.close(); cx.stop_propagation(); }
   }
 
   message(t, target) {
@@ -317,7 +325,7 @@ export default class MachineAdd extends View {
       .p(18)
       .bg(t.popover)
       .text_color(t.foreground)
-      .child(h_flex().items_center().child(div().flex_1().text_size(15).font_semibold().child("Add a machine")).child(div().id("ma-esc").px(6).py(2).rounded(5).text_size(11).text_color(t.dim).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => this.close()).child("Esc")))
+      .child(h_flex().items_center().child(div().flex_1().text_size(15).font_semibold().child("Add a machine")).when(!this.working(), (el) => el.child(div().id("ma-esc").px(6).py(2).rounded(5).text_size(11).text_color(t.dim).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => this.close()).child("Esc"))))
       .child(this.tabs(t))
       .when(this.mode !== "ssh", (el) => el.child(div().pt(14).child(this.mode === "file" ? this.cloud.renderFile(t) : this.cloud.renderServer(t))))
       .when(this.mode === "ssh", (el) => el.child(this.sshBody(t, hosts)));
@@ -330,7 +338,7 @@ export default class MachineAdd extends View {
       return v_flex().id(`ma-tab-${id}`).flex_1().min_w(0).px(10).py(8).gap(2).rounded(8).border_1()
         .border_color(on ? t.accent : t.input).when(on, (el) => el.bg(t.accent + "10"))
         .cursor_pointer().hover((s) => s.border_color(on ? t.accent : t.ring))
-        .on_click((_e, cx) => { this.mode = id; cx.notify(); })
+        .on_click((_e, cx) => { if (!this.working()) { this.mode = id; cx.notify(); } })
         .child(div().text_size(12.8).font_medium().text_color(t.foreground).child(label))
         .child(div().text_size(11.5).text_color(t.dim).child(sub));
     };

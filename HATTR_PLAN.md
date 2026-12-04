@@ -168,6 +168,11 @@ Son faz (yan iş): ultralite **hattr-os** — sadece Hattr + Chrome, çok hızl�
 - **Self-update + core güncellemesi** (kullanıcı notu 2026-12-03): Hattr kendini
   repodan derlemeden güncelleyebilsin (imzalı release / indirme), herdr-core
   güncellemesiyle birlikte düşün. Şimdilik Ayarlar › Updates: GitHub'dan çek + derle.
+- **Hazır hattr-gate (KESİN çözülmeli, kullanıcı notu 2026-12-04):** "Set up a server" bugün
+  hattr-gate'i Mac'te derliyor (Rust + Zig şart, ilk sefer dakikalar). Bunun yerine GitHub
+  Releases'e linux x86_64/arm64 musl binary'leri (imzalı/sha256) koy; hattr-server önce
+  indirsin, derlemeyi sadece repodan çalışanlara bıraksın. herdr-core için de aynı: kendi
+  release'imizden çekilsin. Sonra welcome'daki "Rust and Zig" adımı kalkar.
 
 ### Faz 7 — Mobil (iOS/iPadOS/Android)
 - Kaynak upstream'de yok. Mobil istemci gateway'e (Faz 6) WebSocket/TLS ile bağlanır; core yerel socket'te kalır.
@@ -178,6 +183,11 @@ Son faz (yan iş): ultralite **hattr-os** — sadece Hattr + Chrome, çok hızl�
   sadece `attach` (view-only'de `observe` zorlanır), `read`, `events` iletir, yayla/space kapsamına filtreler.
 - Hızlı alternatif MVP: `authorized_keys` + `restrict,pty,expiry-time,command=` ile tek pane paylaşımı.
 - Faz 5 ile: misafire sadece sshd/gateway portuna izinli kısıtlı WireGuard peer.
+
+### Gelecek paket — Sunucuya standart CLI'lar (kullanıcı notu 2026-12-04)
+- "Set up a server" bitince isteğe bağlı bir "first setup": git, tmux, ripgrep, node, agent
+  CLI'ları (claude, codex…) gibi standart araçları kurmayı önersin. Seçmeli olmalı,
+  root gerektirenleri ayrı söylemeli. Şimdilik yapılmıyor.
 
 ## 4c. Bilinen sınırlar (Faz 2 incelemesi)
 - Yayla id'leri Mac'e özel, etiket (`rest.yayla`) ise core'da paylaşılıyor: başka Mac'in etiketi burada

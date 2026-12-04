@@ -6,7 +6,7 @@
 //           (Cloudflare login in the browser is the only question)
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView } from "gpui-base";
-import { exec, hc, home, pickFiles, readTextFile, shared, updates } from "herdr";
+import { exec, hc, home, notify as toast, pickFiles, pickFolder, readTextFile, shared, updates } from "herdr";
 
 const I = (name) => `mods/workspace-chrome/${name}.svg`;
 const WRANGLER = "WRANGLER_SEND_METRICS=false npx -y wrangler@4.170.0"; // Hattr sends no usage data, nor does wrangler for it
@@ -25,9 +25,13 @@ async function viaFor(name) {
 const repo = () => updates().hattr?.repo ?? "";
 
 export class Cloud {
-  constructor(notify, hosts) {
+  // frame: { hold(busy) keeps the dialog open while it works, close() }
+  constructor(notify, hosts, frame = {}) {
     this.notify = notify;
     this.hosts = hosts; // () => ssh config hosts
+    this.frame = frame;
+    this.saved = null; // where the .hattr file was saved
+    this.copied = false;
     this.file = null;
     this.state = null; // null | "working" | "done" | error text
     this.step = "";
@@ -49,7 +53,35 @@ export class Cloud {
     this.sshInput = this.input("ssh", "user@host or a Host from ~/.ssh/config");
   }
 
-  reset() { this.state = null; this.step = ""; this.result = null; this.accounts = null; }
+  reset() { this.state = null; this.step = ""; this.result = null; this.accounts = null; this.saved = null; this.copied = false; }
+
+  busy(on) { this.frame.hold?.(on); }
+
+  // A name already in Hattr: say so before doing anything.
+  async taken(name) {
+    const r = await hc(["machine", "ls", "--json"]).catch(() => null);
+    let names = [];
+    try { names = (JSON.parse(r?.stdout ?? "").machines ?? []).map((m) => m.name); } catch {}
+    return names.includes(name);
+  }
+
+  // Finished: say it in a notification and go back to where the person was.
+  finish(name) {
+    toast({ title: `${name} is added`, body: "Reached through Cloudflare, with no open port.", level: "success" });
+    this.frame.close?.();
+  }
+
+  async saveFile() {
+    const r = this.result;
+    if (!r?.file) return;
+    const dir = await pickFolder({ prompt: "Save here" }).catch(() => null);
+    if (!dir) return;
+    const out = `${dir}/${r.file.split("/").pop()}`;
+    const c = await sh('cp "$1" "$2"', [r.file, out]).catch(() => null);
+    this.saved = c?.code === 0 ? out : null;
+    if (!this.saved) this.state = `Couldn't save it in ${dir}`;
+    this.notify();
+  }
 
   // A .hattr file ---------------------------------------------------------
 
@@ -67,7 +99,9 @@ export class Cloud {
     const name = nameOf(this.nameInput.value());
     const pass = this.passInput.value().trim();
     if (!this.file || !name || !pass || this.state === "working") return;
+    if (await this.taken(name)) { this.state = `"${name}" is already a machine here: pick another name.`; this.notify(); return; }
     this.state = "working"; this.step = "Opening the file"; this.notify();
+    this.busy(true);
     try {
       const r = await sh(`${LINK}; HATTR_PASSPHRASE="$2" "$b" import "$3" --name "$4"`, [repo(), pass, this.file, name]);
       if (r.code !== 0) throw new Error((r.stderr || r.stdout).replace(/^hattr-link: /, "").trim() || "couldn't open it");
@@ -76,11 +110,13 @@ export class Cloud {
       const test = await sh(`${LINK}; "$b" test "$2"`, [repo(), name], 60000);
       if (test.code !== 0) throw new Error(`The server doesn't answer: ${(test.stderr || test.stdout).trim()}`);
       await this.addMachine(name);
-      this.state = "done";
-      this.result = { name };
+      this.busy(false);
+      this.finish(name);
+      return;
     } catch (e) {
       this.state = String(e?.message ?? e);
     }
+    this.busy(false);
     this.notify();
   }
 
@@ -110,7 +146,9 @@ export class Cloud {
     const name = nameOf(this.nameInput.value() || target);
     if (!target || !name || this.state === "working") return;
     if (!repo()) { this.state = "This build doesn't know its source folder: install Hattr with scripts/install-hattr-macos."; this.notify(); return; }
+    if (await this.taken(name)) { this.state = `"${name}" is already a machine here: pick another name, or remove it in Settings › Machines first.`; this.notify(); return; }
     this.state = "working"; this.step = "Starting"; this.result = null; this.notify();
+    this.busy(true);
     const linkHome = (await sh('printf %s "${HATTR_LINK_HOME:-$HOME/.config/hattr-link}"')).stdout;
     const log = `${linkHome}/.setup-${name}.log`;
     const ssh = `ssh -o BatchMode=yes -o ConnectTimeout=15 ${target.replace(/[^A-Za-z0-9_@.:%+=,/-]/g, "")}`;
@@ -127,6 +165,7 @@ export class Cloud {
       const last = (text ?? "").split("\n").map((l) => l.replace(/\x1b\[[0-9;]*m/g, "")).filter((l) => l.startsWith("›")).pop();
       if (last && !r) { this.step = last.slice(1).trim(); this.notify(); }
     }
+    this.busy(false);
     const err = ((await readTextFile(log).catch(() => "")) ?? "").replace(/\x1b\[[0-9;]*m/g, "");
     if (r.code === 0) {
       const pass = (r.stdout.match(/passphrase:\s*(\S+)/) ?? [])[1];
@@ -134,7 +173,8 @@ export class Cloud {
       this.state = "done";
       this.result = { name, pass, file, server: true };
     } else {
-      const reason = err.split("\n").filter((l) => l.startsWith("hattr-server:")).pop()?.replace("hattr-server: ", "") ?? (err.trim().split("\n").pop() || "setup failed");
+      let reason = err.split("\n").filter((l) => l.startsWith("hattr-server:")).pop()?.replace("hattr-server: ", "") ?? (err.trim().split("\n").pop() || "setup failed");
+      try { reason = JSON.parse(reason.slice(reason.indexOf("{"))).error?.message ?? reason; } catch {}
       const ids = [...err.matchAll(/│\s*([^│\n]+?)\s*│\s*([0-9a-f]{32})\s*│/g)].map((m) => [m[2], m[1]]);
       if (/several accounts/.test(reason) && ids.length) { this.accounts = ids; this.state = "Your Cloudflare login sees several accounts: pick one."; }
       else if (/not logged in/.test(reason)) this.state = "login";
@@ -175,9 +215,12 @@ export class Cloud {
       const box = v_flex().gap(6).pt(12)
         .child(h_flex().gap(6).items_center().text_size(12.8).text_color(t.ansi2).child(svg(I("circle-check")).size(13))
           .child(`${r.name} is added: reached through Cloudflare, with no open port.`));
-      if (r.pass) box.child(div().text_size(12.5).line_height("18px").text_color(t.muted)
-        .child("To add it on another Mac too, use this file and passphrase (send them separately):"))
-        .child(div().text_size(12).text_color(t.foreground).child(TextView.html("mc-out", `<span>${escape(r.file ?? "")}<br>${escape(r.pass)}</span>`).selectable(true)));
+      if (r.pass) box.child(div().pt(4).text_size(12.5).line_height("18px").text_color(t.muted)
+        .child("To use it on another Mac too, save its .hattr file and copy the passphrase. Send them separately (the file by mail, the passphrase by message, say)."))
+        .child(h_flex().gap(8).items_center()
+          .when(Boolean(r.file), (el) => el.child(this.button(t, "mc-save", this.saved ? "Saved" : "Save .hattr file…", false, (_e, cx) => cx.spawn(async () => this.saveFile()))))
+          .child(this.button(t, "mc-copy", this.copied ? "Copied" : "Copy passphrase", false, (_e, cx) => { cx.write_to_clipboard(r.pass); this.copied = true; this.notify(); })))
+        .when(Boolean(this.saved), (el) => el.child(div().text_size(11.5).text_color(t.dim).truncate().child(`Saved to ${this.saved}`)));
       return box;
     }
     if (this.state) return div().pt(12).text_size(12.5).text_color(t.blocked)
@@ -217,7 +260,9 @@ export class Cloud {
       .child(h_flex().gap(10).items_end()
         .child(div().w(170).child(this.field(t, "Name here", this.nameInput, "name")))
         .child(div().flex_1())
-        .child(this.button(t, "mc-setup", "Set it up", true, (_e, cx) => cx.spawn(async (cx) => this.setUp(cx)), !ready)))
+        .child(this.state === "done"
+          ? this.button(t, "mc-done", "Done", true, () => this.finish(this.result?.name ?? ""))
+          : this.button(t, "mc-setup", "Set it up", true, (_e, cx) => cx.spawn(async (cx) => this.setUp(cx)), !ready)))
       .when(Boolean(this.accounts), (el) => el.child(v_flex().gap(4)
         .children(this.accounts.map(([id, label]) => h_flex().id(`mc-acct-${id}`).h(30).px(10).gap(8).items_center().rounded(7)
           .cursor_pointer().hover((s) => s.bg(t.hover))
@@ -227,6 +272,6 @@ export class Cloud {
           .child(div().text_size(11).text_color(t.dim).child(id.slice(0, 8)))))))
       .child(this.status(t) ?? div())
       .when(this.state === "working", (el) => el.child(div().text_size(11.5).text_color(t.dim)
-        .child("Takes 1–3 minutes the first time (it builds hattr-gate for the server).")));
+        .child("Takes 1–3 minutes the first time (it builds hattr-gate for the server). This window stays open until it's done.")));
   }
 }
