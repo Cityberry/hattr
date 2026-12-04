@@ -51,7 +51,7 @@ fi
 rm -rf dist/Hattr.app
 app=dist/Hattr.app
 res=$app/Contents/Resources/hattr
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin/herdr-app" "$app/Contents/MacOS/Hattr"
 cp assets/icons/HATTR.icns "$app/Contents/Resources/HATTR.icns"
 cp LICENSE THIRD-PARTY-NOTICES "$app/Contents/Resources/"
