@@ -24,6 +24,12 @@ case ${1:-up} in
     chmod +x "$HOME/.local/bin/ssh"
     # The app takes PATH from the login shell; put ~/.local/bin first, as most setups do.
     echo 'export PATH="$HOME/.local/bin:$PATH"' >"$HOME/.zprofile"
+    # Its ~/.ssh/config knows the test server (the Lima VM hattr-vps), if there is one.
+    if [[ -f $real/.lima/hattr-vps/ssh.config ]]; then
+      mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
+      { echo "# test server (Lima VM), from ~/.lima/hattr-vps/ssh.config"; sed -n '/^Host /,$p' "$real/.lima/hattr-vps/ssh.config"; } >"$HOME/.ssh/config"
+      chmod 600 "$HOME/.ssh/config"
+    fi
     nohup "$bin" >"$root/app.log" 2>&1 </dev/null &
     echo $! >"$root/pid"
     echo "Fresh Hattr up (pid $(cat "$root/pid")); home $HOME"
