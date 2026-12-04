@@ -165,6 +165,18 @@ alt alan adı + VPS + yönetilen tünel veririz.
 Son faz (yan iş): ultralite **hattr-os** — sadece Hattr + Chrome, çok hızlı.
 
 ### Faz 6 — Self-update
+- ✅ **Kendini güncelleme** (2026-12-04): `.github/workflows/hattr-release.yml` (sadece elle):
+  `hattr-v<HATTR_VERSION>` release'i = Hattr.app (ad hoc imzalı, `scripts/package-hattr`),
+  Linux hattr-gate'ler, SHA256SUMS, `hattr-latest.json`. Release build (`HATTR_RELEASE`,
+  asla `HERDR_APP_RELEASE` = Herdr telemetrisi) saatte bir GitHub'daki latest'e bakar,
+  indirir, doğrular, yeniden açılışta geçer (upstream'in hattı, Hattr adları/sürümüyle).
+  İlk kurulum: `curl … scripts/get-hattr | sh`. Bundle `Resources/hattr`'da hattr-server,
+  relay ve hattr-link taşır: "Set up a server" repo olmadan çalışır. Ayarlar (HC_SESSION
+  vb.) plist'te değil binary'de (`main.rs hattr_defaults`). Lokal uçtan uca test edildi
+  (0.6.0 → sahte 0.6.1). Yeni sürüm: HATTR_VERSION + update_notes.rs + changelog, workflow.
+- herdr-core: Mac'te her Hattr saatte bir Herdr'ın core release'ine bakar (Settings ›
+  Updates › Update herdr-core); sunucular Settings › Machines › Update ile Mac'in core'unu
+  alır. Core'u değiştirirsek kendi core release kanalımız gerekecek.
 - **Self-update + core güncellemesi** (kullanıcı notu 2026-12-03): Hattr kendini
   repodan derlemeden güncelleyebilsin (imzalı release / indirme), herdr-core
   güncellemesiyle birlikte düşün. Şimdilik Ayarlar › Updates: GitHub'dan çek + derle.

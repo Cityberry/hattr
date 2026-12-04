@@ -58,7 +58,7 @@ Setup can't be skipped. Until you answer, the welcome comes back at every start.
 
 Your terminals and agents run on this Mac, in herdr-core in the background.
 
-- **What you need:** nothing beyond the install below.
+- **What you need:** nothing beyond [the install](#install-macos).
 - **Steps:** pick *Only this Mac* and you're done.
 
 ### My servers too (remote; soon also the phone)
@@ -74,18 +74,20 @@ for you:
 |---|---|---|
 | Homebrew | installs Node | asks you to install it from [brew.sh](https://brew.sh) (it needs your password) |
 | Node.js | runs wrangler, Cloudflare's own tool | `brew install node` |
-| Rust and Zig | build hattr-gate for your servers | already there if you built Hattr |
 | A Cloudflare account | the tunnel to your servers. Free plan, no domain | `wrangler login`: you allow it once in the browser, then pick the account |
 
 Then **Add a machine › Set up a server**:
 
 1. Give it how ssh reaches the server and a name.
-2. Hattr builds hattr-gate for the server and creates a tunnel, a relay and a
-   VPC service on your Cloudflare account.
+2. Hattr downloads hattr-gate for the server from its release and creates a
+   tunnel, a relay and a VPC service on your Cloudflare account.
 3. It installs hattr-gate and cloudflared on the server as user services
    (no root), pairs this Mac, and adds the server.
 4. You get a `.hattr` file and a passphrase. Use them to add the same server on
    another Mac: *Add a machine › From a .hattr file*.
+5. **Get it ready:** Hattr's pick (Claude Code, OpenWolf, cswap) or the agent
+   CLIs you choose, installed on the server without root. Later: Settings ›
+   Machines › *Tools*.
 
 ssh is used once, for step 3. Afterwards you can close it. In a terminal, the
 same steps are `scripts/hattr-server add NAME --ssh 'ssh me@host'`; the
@@ -108,17 +110,27 @@ You can change your answer later: Settings › Machines › *Setup*.
 - **Import from Herdr.** Bring Herdr's machines and spaces over from the
   Welcome screen. Herdr is only read, never changed, and keeps working side
   by side.
-- **Updates from GitHub.** Settings › Updates checks this repo for new
-  commits, then pulls and builds the new Hattr for you.
+- **Updates itself.** Installed from a release, it downloads new releases and
+  switches when you restart. Built from the repo, Settings › Updates pulls and
+  builds the new Hattr for you.
 - **Servers with no open port.** See [Getting started](#getting-started).
 
-Coming next: self-updating releases and the phone. See [HATTR_PLAN.md](HATTR_PLAN.md) (in Turkish).
+Coming next: the phone. See [HATTR_PLAN.md](HATTR_PLAN.md) (in Turkish).
 
-## Install (macOS, from source)
+## Install (macOS)
 
 Hattr installs next to Herdr and never over it: its own app
 (`~/Applications/Hattr.app`), its own settings (`~/.config/hattr-app`) and
-its own herdr-core session (`hattr`).
+its own herdr-core session (`hattr`). Apple silicon Macs.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Cityberry/hattr/main/scripts/get-hattr | sh
+```
+
+It downloads the latest release, checks it against its `SHA256SUMS` and opens
+it; the first start installs herdr-core. From then on Hattr updates itself.
+
+### From source
 
 You need Rust 1.95, [Zig 0.16](https://ziglang.org/download/) and
 [herdr-core](https://github.com/herdrdev/herdr) on your PATH.

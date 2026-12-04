@@ -104,7 +104,32 @@ fn prepare_wsl_check() -> Result<(), String> {
     Ok(())
 }
 
+/// HATTR: started from Hattr.app (Finder, the Dock, a downloaded release), it is
+/// Hattr: its own core session, app folder and id, next to Herdr's and never
+/// over them. What's set already wins (scripts/hattr-dev, scripts/hattr-fresh).
+fn hattr_defaults() {
+    let in_bundle = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.canonicalize().ok())
+        .is_some_and(|exe| exe.ancestors().any(|dir| dir.file_name().is_some_and(|n| n.eq_ignore_ascii_case("Hattr.app"))));
+    if !in_bundle {
+        return;
+    }
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_default();
+    for (key, value) in [
+        ("HC_SESSION", std::ffi::OsString::from("hattr")),
+        ("HERDR_APP_HOME", home.join(".config/hattr-app").into_os_string()),
+        ("HERDR_APP_ID", std::ffi::OsString::from("hattr")),
+    ] {
+        if std::env::var_os(key).is_none_or(|v| v.is_empty()) {
+            // SAFETY: the first thing main does, before any thread starts.
+            unsafe { std::env::set_var(key, value) };
+        }
+    }
+}
+
 fn main() {
+    hattr_defaults();
     let args: Vec<String> = std::env::args().collect();
     #[cfg(target_os = "macos")]
     macos_check::startup(&args);
@@ -146,7 +171,8 @@ fn main() {
         None => {}
         Some("-h" | "--help" | "help") => return print!("{HELP}"),
         Some("--skill") => return print!("{}", include_str!("SKILL.md")),
-        Some("-V" | "--version" | "version") => return println!("herdr-app {}", env!("CARGO_PKG_VERSION")),
+        // HATTR: Hattr's version (the update checks the one it downloads with this).
+        Some("-V" | "--version" | "version") => return println!("herdr-app {}", update_notes::HATTR_VERSION),
         Some(other) => {
             eprint!("herdr-app: unknown argument {other:?}\n\n{HELP}");
             std::process::exit(2);
