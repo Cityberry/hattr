@@ -1,5 +1,7 @@
 # HATTR: a Hattr release, run by hand only (Actions › hattr-release › Run
 # workflow): nothing triggers it on push. Public repo: free runner minutes.
+# targets: build one platform to check a fix (gh workflow run hattr-release.yml
+# -f targets=windows -f publish=false); a release needs all.
 #
 # Release hattr-v<HATTR_VERSION>, marked latest, with:
 #   Hattr-macos-aarch64.tar.gz     the app (ad hoc signed); scripts/get-hattr installs it
@@ -18,6 +20,11 @@ name: hattr-release
 on:
   workflow_dispatch:
     inputs:
+      targets:
+        description: "What to build (publishing needs all)"
+        type: choice
+        options: [all, macos, linux, windows]
+        default: all
       publish:
         description: "Publish the release (off: only build, to check)"
         type: boolean
@@ -35,7 +42,9 @@ env:
   ZIG_VERSION: 0.16.0
 
 jobs:
+  # hattr-gate for servers, and the Linux hattr-link Windows packs for WSL2.
   gate:
+    if: inputs.targets == 'all' || inputs.targets == 'windows'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -73,13 +82,14 @@ jobs:
           if-no-files-found: error
 
   app:
+    if: inputs.targets != 'windows'
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { target: macos-aarch64, runner: macos-15 }
-          - { target: linux-x86_64, runner: ubuntu-22.04 }
-          - { target: linux-aarch64, runner: ubuntu-22.04-arm }
+        include: ${{ fromJSON(
+          inputs.targets == 'macos' && '[{"target":"macos-aarch64","runner":"macos-15"}]'
+          || inputs.targets == 'linux' && '[{"target":"linux-x86_64","runner":"ubuntu-22.04"},{"target":"linux-aarch64","runner":"ubuntu-22.04-arm"}]'
+          || '[{"target":"macos-aarch64","runner":"macos-15"},{"target":"linux-x86_64","runner":"ubuntu-22.04"},{"target":"linux-aarch64","runner":"ubuntu-22.04-arm"}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
@@ -115,6 +125,7 @@ jobs:
 
   windows:
     needs: gate
+    if: inputs.targets == 'all' || inputs.targets == 'windows'
     runs-on: windows-2022
     timeout-minutes: 60
     defaults:
@@ -160,7 +171,7 @@ jobs:
 
   publish:
     needs: [gate, app, windows]
-    if: inputs.publish
+    if: inputs.publish && inputs.targets == 'all'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
