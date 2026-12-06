@@ -4,6 +4,12 @@ Hattr's own notes, shown in What's new. Format as Herdr's CHANGELOG.md:
 `## [version] - date`, `<!-- spotlight -->` to open the window once after an
 update, `- **Headline** detail`.
 
+## [0.7.1] - 2026-12-06
+- **Setup opens again from Settings** Settings › Machines › Setup now closes Settings first, so the welcome no longer opens hidden behind it.
+- **Clearer server setup errors** When Cloudflare refuses the relay Worker, Hattr shows Cloudflare's own message instead of stopping without a word.
+- **Linux: one missing library named** The installer tells you when libxkbcommon-x11 is missing, and how to install it.
+- **Herdr's latest fixes** Panes fit better when another client controls them, and show when one does.
+
 ## [0.7.0] - 2026-12-06
 <!-- spotlight -->
 - **Hattr on Linux and Windows** Install it with one line on Linux (x86_64, ARM) or Windows (PowerShell); see the README. It updates itself there too.
