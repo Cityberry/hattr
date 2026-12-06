@@ -162,10 +162,13 @@ Adımlar: 5a-0 Workers VPC + WebSocket denemesi → 5a gate + istemci (CF yolu)
   Cevap yoksa Welcome her açılışta gelir. README: Why Hattr + Getting started.
 İş modeli, hattr-os, misafir erişimi, reseller paketi: [HATTR_ARCHIVE.md](HATTR_ARCHIVE.md) (hatırlatılmaz).
 
-### Sürüm yolu (öneri 2026-12-04)
-- 0.6 kendini güncelleme ✅ → 0.7 tüm platformlar → 0.8 sunucu araçları v2 (tmux, git,
-  GitHub/GitLab) → 0.9 senkron → **1.0.0 stable**. Mobil 1.x. Upstream Herdr 0.1.x'te;
-  Hattr'ın sürümü kendi yolunda.
+### Sürüm yolu (karar 2026-12-06)
+- 0.6 kendini güncelleme ✅ → 0.7 tüm platformlar ✅ → **1.0.0 stable**: welcome
+  "Set up a server" düzeltmesi, upstream merge, Windows testleri (sunucu kurma, WSL),
+  eski kendini-derleyen kurulumların release'e geçişi.
+- **1.0'dan sonra Hattr park:** yeni özellik yok; belirli aralıklarla upstream herdr-app
+  merge'i, düzeltmeler ve güvenlik. Aşağıdaki sunucu araçları v2, senkron (Faz 8) ve mobil
+  (Faz 7) Hattr'ın kapsamı dışında kaldı; notlar kayıt için duruyor.
 
 ### Faz 6 — Self-update
 - ✅ **Kendini güncelleme** (2026-12-04): `.github/workflows/hattr-release.yml` (sadece elle):
@@ -211,7 +214,7 @@ Adımlar: 5a-0 Workers VPC + WebSocket denemesi → 5a gate + istemci (CF yolu)
   klasörüne bakacak (`hattr_defaults`, `hattr_files`).
 - Intel Mac: upstream de çıkarmıyor; istenirse `macos-13` runner ile eklenir.
 
-### Faz 8 — Senkron (Termius tarzı, kullanıcı fikri 2026-12-04)
+### Faz 8 — Senkron (Termius tarzı, kullanıcı fikri 2026-12-04) — kapsam dışı (2026-12-06)
 - Ne: makineler, yaylalar (+ space etiketleri), ayarlar, .hattr bağlantıları cihazlar arası.
 - Nerede: kullanıcının kendi Cloudflare hesabı. **R2 kapalı geliyor** (test hesabında
   "Please enable R2 through the Cloudflare Dashboard", code 10042; açarken kart istenebilir).
@@ -223,7 +226,7 @@ Adımlar: 5a-0 Workers VPC + WebSocket denemesi → 5a gate + istemci (CF yolu)
 - Çakışma: kayıt başına sürüm + son yazan kazanır; yayla id'leri cihazdan bağımsız olur
   (4c'deki bilinen sınırı da çözer).
 
-### Faz 7 — Mobil (iOS/iPadOS/Android)
+### Faz 7 — Mobil (iOS/iPadOS/Android) — kapsam dışı (2026-12-06)
 - Kaynak upstream'de yok. Mobil istemci gateway'e (Faz 6) WebSocket/TLS ile bağlanır; core yerel socket'te kalır.
 - Ara çözüm bugün: telefonda WireGuard app + AllowedIPs sadece sunucu subnet'leri (split tunnel) + SSH app.
 
@@ -231,7 +234,7 @@ Adımlar: 5a-0 Workers VPC + WebSocket denemesi → 5a gate + istemci (CF yolu)
 - `defaults/mods/server-tools`: kurulum bitince "Next: tools for it", sonra Settings ›
   Machines › Tools. Claude Code, Codex, Antigravity CLI (agy), Node.js (nvm), skills.sh
   (`npx skills add owner/repo -g -a claude-code -a codex -y`). Hepsi root'suz, home'a.
-- Sıradaki (kullanıcı onayı 2026-12-04): **tmux** ve **git** kurulsun; **GitHub / GitLab
+- Kapsam dışı (2026-12-06), kayıt için: **tmux** ve **git** kurulsun; **GitHub / GitLab
   bağlansın** (gh / glab CLI'ları + sunucuda tarayıcısız giriş: cihaz kodu). tmux'un resmi
   root'suz binary'si yok: sudo varsa apt, yoksa conda-forge (micromamba) ile home'a.
 - Sonra: plugin'ler, giriş (login) yardımı.
