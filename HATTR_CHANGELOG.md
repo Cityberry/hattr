@@ -4,6 +4,13 @@ Hattr's own notes, shown in What's new. Format as Herdr's CHANGELOG.md:
 `## [version] - date`, `<!-- spotlight -->` to open the window once after an
 update, `- **Headline** detail`.
 
+## [0.7.0] - 2026-12-06
+<!-- spotlight -->
+- **Hattr on Linux and Windows** Install it with one line on Linux (x86_64, ARM) or Windows (PowerShell); see the README. It updates itself there too.
+- **Windows without WSL** Server tools run in Git for Windows' bash, or in WSL2 if you have it; the welcome installs Git and Node for you.
+- **Cloudflare login with a code** Log in from any browser, even on your phone: Hattr shows a code and a link to copy. Cancel, try again, or use a browser link instead; it gives up after 5 minutes.
+- **Sees your terminal login** If you already ran wrangler login yourself, Hattr finds it; Show details tells why when it doesn't.
+
 ## [0.6.0] - 2026-12-04
 <!-- spotlight -->
 - **Hattr updates itself** Install it once with one line (see the README), no build needed; from then on it downloads new releases and switches when you restart, like Herdr.

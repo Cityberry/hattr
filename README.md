@@ -7,7 +7,7 @@
 <p align="center">
   <a href="https://claude.com/claude-code"><img src="https://img.shields.io/badge/Made%20with-Claude%20Code-D97757?logo=claude&logoColor=white" alt="Made with Claude Code"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-3f74d9" alt="License: Apache-2.0"></a>
-  <img src="https://img.shields.io/badge/platform-macOS-2f8f55" alt="Platform: macOS">
+  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-2f8f55" alt="Platform: macOS, Linux, Windows">
   <img src="https://img.shields.io/badge/based%20on-Herdr-c8653a" alt="Based on Herdr">
 </p>
 
@@ -117,15 +117,35 @@ You can change your answer later: Settings › Machines › *Setup*.
 
 Coming next: the phone. See [HATTR_PLAN.md](HATTR_PLAN.md) (in Turkish).
 
-## Install (macOS)
+## Install
 
-Hattr installs next to Herdr and never over it: its own app
-(`~/Applications/Hattr.app`), its own settings (`~/.config/hattr-app`) and
-its own herdr-core session (`hattr`). Apple silicon Macs.
+Hattr installs next to Herdr and never over it: its own app, its own
+settings (`~/.config/hattr-app`) and its own herdr-core session (`hattr`).
+
+**macOS (Apple silicon) and Linux (x86_64, arm64):**
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Cityberry/hattr/main/scripts/get-hattr | sh
 ```
+
+macOS: `~/Applications/Hattr.app`. Linux: `~/.local/share/hattr`, a `hattr`
+command and a menu entry.
+
+**Windows (x86_64), in PowerShell:**
+
+```powershell
+irm https://raw.githubusercontent.com/Cityberry/hattr/main/scripts/get-hattr.ps1 | iex
+```
+
+`%LOCALAPPDATA%\Programs\hattr` and a Start menu entry. The build isn't
+code-signed yet, so SmartScreen may ask once. Setting up servers needs Unix
+tools, either of:
+
+- **Git for Windows and Node.js LTS**: the welcome installs both with winget.
+  The setup runs in Git's bash with Hattr's own `hattr-link.exe`, and your ssh
+  keys work as in Windows' own OpenSSH.
+- **WSL2** (`wsl --install`), with the distro chosen as "This computer" in
+  Settings › Machines: the setup runs there.
 
 It downloads the latest release, checks it against its `SHA256SUMS` and opens
 it; the first start installs herdr-core. From then on Hattr updates itself.
@@ -151,8 +171,8 @@ scripts/install-hattr-macos
 |---|---|---|---|
 | macOS, Apple silicon | ✅ release, updates itself | ✅ | — (reach a Mac over ssh) |
 | macOS, Intel | ❌ not built | ✅ | — |
-| Linux x86_64 / arm64 | ⏳ builds from source (Herdr's code runs there); no Hattr release yet | ✅ | ✅ release |
-| Windows x86_64 | ⏳ builds from source; no Hattr release yet; Set up a server needs a Unix shell | ✅ | — |
+| Linux x86_64 / arm64 | ✅ release, updates itself | ✅ | ✅ release |
+| Windows x86_64 | ✅ release, updates itself; server setup in Git Bash or WSL2 | ✅ | — |
 
 herdr-core is Herdr's own: every Hattr installs and updates it from Herdr's
 releases, on the Mac and on every machine it adds (Settings › Machines ›
