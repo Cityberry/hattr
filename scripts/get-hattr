@@ -63,5 +63,10 @@ StartupWMClass=hattr
 DESKTOP
 fi
 echo "Installed $app ($("$exe" --version | sed 's/^herdr-app /Hattr /'))."
+# Loaded at run time, so ldd doesn't list it; desktop Ubuntu has it, a minimal one not.
+if [ "$os" = linux ] && command -v ldconfig >/dev/null 2>&1 && ! ldconfig -p 2>/dev/null | grep -q 'libxkbcommon-x11\.so\.0'; then
+  echo "Hattr needs libxkbcommon-x11 to open its window: sudo apt install libxkbcommon-x11-0 (Fedora/Arch: libxkbcommon-x11)." >&2
+  exit 0
+fi
 [ -n "${HATTR_NO_OPEN:-}" ] && exit 0
 if [ "$os" = macos ]; then open "$app"; else (nohup "$exe" >/dev/null 2>&1 &); fi
