@@ -159,9 +159,14 @@ add_server() {
   "account_id": "$account", "workers_dev": true,
   "vpc_services": [{ "binding": "GATE", "service_id": "$service", "remote": true }] }
 EOF
-    url=$( (cd "$dir" && w deploy 2>&1) | grep -oE 'https://[^ ]+\.workers\.dev' | head -1)
+    # Kept whole: with pipefail a failed deploy would end the script without a word.
+    local out; out=$(cd "$dir" && w deploy 2>&1) || true
     rm -rf "$dir"
-    [[ -n $url ]] || die "relay deploy failed (is a workers.dev subdomain set up? dash.cloudflare.com › Workers)"
+    url=$(grep -oE 'https://[^ ]+\.workers\.dev' <<<"$out" | head -1) || true
+    if [[ -z $url ]]; then
+      printf '%s\n' "$out" | sed 's/^/  wrangler: /' >&2
+      die "relay deploy failed: $(grep -iE 'error|subdomain' <<<"$out" | tail -1 | tr -d '\r' || true) (a workers.dev subdomain set up? dash.cloudflare.com › Workers)"
+    fi
     echo "url=$url" >> "$state"
   fi
   local token; token=$(api GET "/cfd_tunnel/$tunnel/token" | result)
