@@ -9727,6 +9727,63 @@ export default class SystemToast extends View {
         assert!(shown(&id, cx), "an unknown mod falls back to the shipped toast, which stays");
     }
 
+    // HATTR: the welcome (a window) opens Add a machine (a dialog) with
+    // mod.open + props: the click lands, also with an overlay after the window
+    // and a frame drawn between press and release.
+    #[test]
+    fn a_window_opens_a_dialog_mod_with_props() {
+        in_own_process("window_opens_dialog");
+    }
+
+    #[gpui::test]
+    fn window_opens_dialog(cx: &mut gpui::TestAppContext) {
+        use serde_json::json;
+        if !running_alone("window_opens_dialog") {
+            return;
+        }
+        let fixture = r#"import { View, div } from "gpui-kit";
+import { props, run } from "herdr";
+export default class Fixture extends View {
+  render() {
+    if (props().mode) return div().id("dlg").w(200).h(100).child("mode " + props().mode);
+    return div().id("win").w(300).h(200).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .child(div().id("btn").w(300).h(200).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click(() => run("mod.open", { name: "win-fixture", props: { mode: "server" } })).child("open"));
+  }
+}
+"#;
+        let layout = json!({ "id": "root", "type": "row", "children": [] });
+        let (view, cx) = open_window(cx, "win-fixture", fixture, layout);
+        view.update_in(cx, |this, window, cx| {
+            this.open_overlay("win".into(), json!({ "kind": "window", "mod": "win-fixture", "width": 300, "height": 200 }), window, cx);
+            this.open_overlay("note".into(), json!({ "kind": "toast", "notification": { "title": "Saved" } }), window, cx);
+        });
+        for _ in 0..3 {
+            cx.run_until_parked();
+            cx.update(|window, cx| {
+                window.simulate_next_frame(cx);
+                window.draw(cx).clear(cx);
+            });
+        }
+        let center = cx.update(|window, _| {
+            let v = window.viewport_size();
+            gpui::point(v.width / 2.0, v.height / 2.0)
+        });
+        cx.simulate_mouse_move(center, None, gpui::Modifiers::default());
+        cx.simulate_mouse_down(center, gpui::MouseButton::Left, gpui::Modifiers::default());
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            window.simulate_next_frame(cx);
+            window.draw(cx).clear(cx);
+        });
+        cx.simulate_mouse_up(center, gpui::MouseButton::Left, gpui::Modifiers::default());
+        cx.run_until_parked();
+        view.update(cx, |this, _| {
+            let ids: Vec<_> = this.overlays.iter().map(|o| o.id.as_str()).collect();
+            assert!(ids.contains(&"mod-win-fixture"), "{ids:?}");
+        });
+    }
+
     #[test]
     fn overlapping_toasts_and_dialogs_route_input_in_opening_order() {
         in_own_process("toast_dialog_order");

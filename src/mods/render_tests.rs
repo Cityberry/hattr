@@ -1943,3 +1943,53 @@ fn status_bar_counts_agents_in_the_singular_and_the_plural(cx: &mut TestAppConte
     assert!(tree.contains("2 agents"), "two agents are plural: {tree}");
     assert!(tree.contains("2 need you") && !tree.contains("2 needs you"), "two blocked agents need you: {tree}");
 }
+
+// HATTR: the welcome's "Set up a server" opens Add a machine on its server tab.
+#[gpui::test]
+fn welcome_set_up_a_server_opens_add_a_machine(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, MouseButton, VisualTestContext, point, px, size};
+
+    cx.update(herdr_shell::init);
+    let staged = Staged::new();
+    let root = staged.wrapper("frame/welcome", "this.pages = () => ['why', 'use', 'servers', 'panels', 'yours']; this.page = 3;");
+    let calls = Rc::new(RefCell::new(Calls::default()));
+    herdr_shell::policy::set_default(Policy::new()
+        .with_storage_path(staged.0.join("store.json"))
+        .with_capabilities(Capabilities::new().storage(true).read_roots([staged.0.clone()]))
+        .with_host_module(module(fixture(false, props(), updates("current", "current")), calls.clone())).unwrap());
+    let runtime = ShellRuntime::new_isolated().unwrap();
+    let window = cx.add_window(|window, cx| {
+        window.resize(size(px(660.), px(600.)));
+        RootedView(runtime.try_load(&root, window, cx).unwrap())
+    });
+    let mut context = VisualTestContext::from_window(window.into(), cx);
+    let opened = |calls: &Rc<RefCell<Calls>>| calls.borrow().effects.iter().find_map(|(name, args)| {
+        (name == "run" && args.first() == Some(&json!("mod.open"))).then(|| args[1].clone())
+    });
+    let mut y = 60.;
+    while y < 540. && opened(&calls).is_none() {
+        context.run_until_parked();
+        context.update(|window, cx| window.draw(cx).clear(cx));
+        let at = point(px(60.), px(y));
+        context.simulate_mouse_move(at, None, Modifiers::default());
+        context.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+        context.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+        y += 4.;
+    }
+    context.run_until_parked();
+    let args = opened(&calls).expect("no click on the servers page opened a mod");
+    assert_eq!(args, json!({ "name": "machine-add", "props": { "mode": "server" } }));
+    window.update(cx, |_, window, _| window.remove_window()).unwrap();
+    cx.run_until_parked();
+}
+
+// HATTR: mod.open {props: {mode: "server"}} starts on the server tab.
+#[gpui::test]
+fn machine_add_opens_on_the_tab_its_props_ask_for(cx: &mut TestAppContext) {
+    cx.update(herdr_shell::init);
+    let staged = Staged::new();
+    let mut p = props();
+    p["mode"] = json!("server");
+    let tree = describe(cx, &staged, "mods/machine-add", false, p, updates("current", "current"), None).unwrap();
+    assert!(tree.contains("Hattr sets a server up from zero"), "{tree}");
+}
