@@ -2,7 +2,7 @@ Herdr third-party notices
 =========================
 Regenerate with just notices. See licenses/README.md.
 
-Input-SHA256: 7d415c86f9b949d0d613354fc55941d18f965f638cc037c9ca377aee5e3c69d3 Cargo.lock
+Input-SHA256: af1448f0111b5df1ca187aaf2dc342a4fbee851e3691741c22f4dd08143e1337 Cargo.lock
 Input-SHA256: f79bc64c6fbf1ba473fbb84b4ae0f03d865de835b200d14e6ec09eb4e08ec67b Cargo.toml
 Input-SHA256: c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4 LICENSE
 Input-SHA256: e58cb0de2dde300bcda769ca993fde2737f42c0274082f038621ab22975a49e2 about.toml
@@ -11,7 +11,7 @@ Input-SHA256: 30f0c136e3c88e422d0791acd97238870f9054a9729bc34cf2ff0d4ed8cac4ad a
 Input-SHA256: e5e56b793839774266243b8dd89c618f2962f098a2076757a5f2839c27eaaabd assets/fonts/OFL.txt
 Input-SHA256: 9ccb6b1a96db08162bbeea238747fcf1e6d08537260f92529ae2eebe74d0f1b3 crates/ghostty-sys/Cargo.toml
 Input-SHA256: fbc6bf4ca768aadc8a6fed045721777034e8d4e2679af7cac7facac54dbce432 crates/ghostty-sys/build.rs
-Input-SHA256: 70e4a1252cbf8d3cd3ac0cc79b42ac6f9f3ae1fb15c41ec765d3ee6d25b5c416 crates/herdr-shell/Cargo.toml
+Input-SHA256: bf4459da803344bfefa26ce32b2c7e9cb26f909ab6a4f7b22fe0e7a7f909ceba crates/herdr-shell/Cargo.toml
 Input-SHA256: d1b0449e5478c574ba4f686c2656df7fe77d66821a61f8b6ed3378a58ed9a811 crates/herdr-shell/LICENSE-APACHE
 Input-SHA256: cd6a0e1b53913eb4f2559b79aae3b7877b41e9c559c56a0231501cbd0fe2ad3a crates/herdr-shell/rquickjs-compat/Cargo.toml
 Input-SHA256: add9d7531d1b21646317a8958e38fc727506fa39d24bdecb44154d943c82753a defaults/icons/LICENSE-LobeHub.txt
@@ -51,9 +51,9 @@ Input-SHA256: e9a4a14099a87ae063a84f7d903535dc4d9977d2554775f561db4320436fce69 v
 Input-SHA256: fc90571cbef7acefb618bfef0cf9e301d8609ecfd229f17cfce8a935be6efa28 vendor/ghostty/pkg/wuffs/build.zig.zon
 Input-SHA256: cfaa8ecc23407128fab02c87ef67d9d36ec4c0e43274b359600014a38eb8c89f vendor/ghostty/src/build/GhosttyLibVt.zig
 Input-SHA256: 447c5e414458a29d38e260621e584118e77e02e692e05ffab08107e5ab4f03da vendor/ghostty/src/build/GhosttyZig.zig
-Input-SHA256: f98869ec6c93ba8130aea60c860302377f20dbf530f2d306111aa5d61537d15f vendor/gpui-kit/Cargo.toml
+Input-SHA256: 931d7bde4b1373f7a8f4ec6e2f8d9a9859a36b2c17b2e8b52e42162eb6ba4d1f vendor/gpui-kit/Cargo.toml
 Input-SHA256: d1b0449e5478c574ba4f686c2656df7fe77d66821a61f8b6ed3378a58ed9a811 vendor/gpui-kit/LICENSE-APACHE
-Input-SHA256: 3e1539ae3870dd5f792baf21e904b726635c2ecab9ba82195a56187f38e4a36b vendor/gpui-kit/crates/base/Cargo.toml
+Input-SHA256: 2738c5f86caab96d98e5f4ef4104c5f2ad19bf22e0fcf3972368bb30a8e7ddef vendor/gpui-kit/crates/base/Cargo.toml
 Input-SHA256: d1b0449e5478c574ba4f686c2656df7fe77d66821a61f8b6ed3378a58ed9a811 vendor/gpui-kit/crates/base/LICENSE-APACHE
 Input-SHA256: 505ef2dd3cdc534e9e4297ff816c925035fdcae6dbd3152bf5a8faa78d14bb42 vendor/gpui-kit/crates/fps/Cargo.toml
 Input-SHA256: 0838f0ded17ca74e141f90bbf19110d7d7d87962ab86dd036285edffc78a7451 vendor/gpui-pre-apple/Cargo.toml
@@ -946,7 +946,7 @@ Apache License 2.0 (Apache-2.0)
   linux-raw-sys 0.12.1 — https://github.com/sunfishcode/linux-raw-sys
   regalloc2 0.11.2 — https://github.com/bytecodealliance/regalloc2
   rustix-linux-procfs 0.1.1 — https://github.com/sunfishcode/rustix-linux-procfs
-  rustix 1.1.4 — https://github.com/bytecodealliance/rustix
+  rustix 1.1.6 — https://github.com/bytecodealliance/rustix
   target-lexicon 0.13.5 — https://github.com/bytecodealliance/target-lexicon
   wasi 0.11.1+wasi-snapshot-preview1 — https://github.com/bytecodealliance/wasi
   wasip2 1.0.4+wasi-0.2.12 — https://github.com/bytecodealliance/wasi-rs
@@ -5058,7 +5058,7 @@ limitations under the License.
 
 ----------------------------------------------------------------------
 Apache License 2.0 (Apache-2.0)
-  gpui-pre-reqwest 0.12.15 — https://github.com/seanmonstar/reqwest
+  reqwest 0.12.15 — https://github.com/seanmonstar/reqwest
 
                               Apache License
                         Version 2.0, January 2004
@@ -7347,7 +7347,7 @@ Apache License 2.0 (Apache-2.0)
   arbitrary 1.4.2 — https://github.com/rust-fuzz/arbitrary/
   arrayvec 0.7.8 — https://github.com/bluss/arrayvec
   async-channel 2.5.0 — https://github.com/smol-rs/async-channel
-  async-executor 1.14.0 — https://github.com/smol-rs/async-executor
+  async-executor 1.14.1 — https://github.com/smol-rs/async-executor
   async-fs 2.2.0 — https://github.com/smol-rs/async-fs
   async-io 2.6.0 — https://github.com/smol-rs/async-io
   async-lock 3.4.2 — https://github.com/smol-rs/async-lock
@@ -7399,7 +7399,6 @@ Apache License 2.0 (Apache-2.0)
   fnv 1.0.7 — https://github.com/servo/rust-fnv
   form_urlencoded 1.2.3 — https://github.com/servo/rust-url
   fs-set-times 0.20.3 — https://github.com/bytecodealliance/fs-set-times
-  fs2 0.4.3 — https://github.com/danburkert/fs2-rs
   futf 0.1.5 — https://github.com/servo/futf
   futures-lite 2.6.1 — https://github.com/smol-rs/futures-lite
   gethostname 1.1.0 — https://codeberg.org/swsnr/gethostname.rs.git
@@ -7413,7 +7412,7 @@ Apache License 2.0 (Apache-2.0)
   hashbrown 0.16.1 — https://github.com/rust-lang/hashbrown
   hashbrown 0.17.1 — https://github.com/rust-lang/hashbrown
   hdrhistogram 7.6.0 — https://github.com/HdrHistogram/HdrHistogram_rust.git
-  heapless 0.9.3 — https://github.com/rust-embedded/heapless
+  heapless 0.9.4 — https://github.com/rust-embedded/heapless
   heck 0.4.1 — https://github.com/withoutboats/heck
   heck 0.5.0 — https://github.com/withoutboats/heck
   hermit-abi 0.5.3 — https://github.com/hermit-os/hermit-rs
@@ -7480,10 +7479,10 @@ Apache License 2.0 (Apache-2.0)
   rustc-hash 1.1.0 — https://github.com/rust-lang-nursery/rustc-hash
   rustc_version 0.4.1 — https://github.com/djc/rustc-version-rs
   rustix-linux-procfs 0.1.1 — https://github.com/sunfishcode/rustix-linux-procfs
-  rustix 1.1.4 — https://github.com/bytecodealliance/rustix
+  rustix 1.1.6 — https://github.com/bytecodealliance/rustix
   rustls-native-certs 0.8.4 — https://github.com/rustls/rustls-native-certs
   rustls-pemfile 2.2.0 — https://github.com/rustls/pemfile
-  rustls 0.23.47 — https://github.com/rustls/rustls
+  rustls 0.23.48 — https://github.com/rustls/rustls
   rusty-fork 0.3.1 — https://github.com/altsysrq/rusty-fork
   scoped-tls 1.0.1 — https://github.com/alexcrichton/scoped-tls
   scopeguard 1.2.0 — https://github.com/bluss/scopeguard
@@ -8425,7 +8424,7 @@ Apache License 2.0 (Apache-2.0)
   signature 3.0.0 — https://github.com/RustCrypto/traits
   spki 0.8.0 — https://github.com/RustCrypto/formats
   universal-hash 0.6.1 — https://github.com/RustCrypto/traits
-  wnaf 0.14.0 — https://github.com/RustCrypto/elliptic-curves
+  wnaf 0.14.1 — https://github.com/RustCrypto/elliptic-curves
 
                               Apache License
                         Version 2.0, January 2004
@@ -11843,7 +11842,7 @@ Apache License 2.0 (Apache-2.0)
   pathfinder_geometry 0.5.1 — https://github.com/servo/pathfinder
   pathfinder_simd 0.5.6 — https://github.com/servo/pathfinder
   pin-project-internal 1.1.13 — https://github.com/taiki-e/pin-project
-  pin-project-lite 0.2.17 — https://github.com/taiki-e/pin-project-lite
+  pin-project-lite 0.2.19 — https://github.com/taiki-e/pin-project-lite
   pin-project 1.1.13 — https://github.com/taiki-e/pin-project
   portable-atomic-util 0.2.7 — https://github.com/taiki-e/portable-atomic-util
   portable-atomic 1.15.0 — https://github.com/taiki-e/portable-atomic
@@ -16527,7 +16526,7 @@ USE OR OTHER DEALINGS IN THE SOFTWARE.
 ----------------------------------------------------------------------
 MIT License (MIT)
   tokio-util 0.7.19 — https://github.com/tokio-rs/tokio
-  tokio 1.53.1 — https://github.com/tokio-rs/tokio
+  tokio 1.54.1 — https://github.com/tokio-rs/tokio
 
 MIT License
 
