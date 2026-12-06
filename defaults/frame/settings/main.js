@@ -1033,7 +1033,7 @@ export default class Settings extends View {
       .when(Boolean(this.machineNotice), (el) => el.child(div().text_size(12).text_color(t.ansi2).child(this.machineNotice)))
       .child(h_flex().gap(8).child(this.button(t, "st-m-add", "Add a machine", () => run("mod.open", { name: "machine-add" })))
         // HATTR: the setup answer from the welcome; changing it walks the steps again.
-        .child(this.button(t, "st-m-setup", shared("hattr.setup")?.use === "remote" ? "Setup: servers too" : "Setup: only this Mac", () => run("app.welcome"))));
+        .child(this.button(t, "st-m-setup", shared("hattr.setup")?.use === "remote" ? "Setup: servers too" : "Setup: only this Mac", () => { closeOverlay(props()?.overlay); run("app.welcome"); })));
     return this.group(t, "Machines", [...rows, footer], "Your computers, reached over ssh or through Cloudflare (Hattr core: no open port). Their terminals keep running when you disconnect.");
   }
 
