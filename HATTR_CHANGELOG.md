@@ -4,6 +4,13 @@ Hattr's own notes, shown in What's new. Format as Herdr's CHANGELOG.md:
 `## [version] - date`, `<!-- spotlight -->` to open the window once after an
 update, `- **Headline** detail`.
 
+## [0.7.2] - 2026-12-30
+<!-- spotlight -->
+- **Updates your way** Settings › Updates: Automatic, Notify only or Off, with a separate Download step.
+- **A new Settings** Its own movable window, clearer pages; Add a machine and Setup sit together at the top of Machines.
+- **System notifications** Alerts can go to macOS, Windows and Linux notifications; clicking one brings Hattr forward.
+- **Faster and steadier** Only changed terminal rows redraw, opening terminals no longer blocks the window, and many fixes from Herdr (editor freezes, Windows scrolling, macOS sleep, Kitty images).
+
 ## [0.7.1] - 2026-12-06
 - **Setup opens again from Settings** Settings › Machines › Setup now closes Settings first, so the welcome no longer opens hidden behind it.
 - **Clearer server setup errors** When Cloudflare refuses the relay Worker, Hattr shows Cloudflare's own message instead of stopping without a word.
