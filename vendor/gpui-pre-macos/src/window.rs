@@ -8,7 +8,7 @@ use crate::{
 };
 use anyhow::Result;
 use block2::RcBlock;
-use dispatch2::DispatchQueue;
+use dispatch2::{DispatchQueue, MainThreadBound};
 use gpui::{
     AnyWindowHandle, BackgroundExecutor, Bounds, Capslock, CursorStyle, ExternalDragPayload,
     ExternalPaths, FileDropEvent, ForegroundExecutor, FrameRequestSource, KeyDownEvent, Keystroke,
@@ -1164,6 +1164,7 @@ impl MacWindow {
                 .then(|| {
                     let weak_state = weak_state.clone();
                     let native_view = native_view_ptr.cast::<NSView>();
+                    let frame_queued = Rc::new(Cell::new(false));
                     Rc::new(DisplayLinkFrames::new(
                         marker,
                         |target, selector| {
@@ -1173,10 +1174,26 @@ impl MacWindow {
                                 .as_ref()
                                 .displayLinkWithTarget_selector(target, selector)
                         },
+                        // HERDR: draw each tick from the main queue, behind the work already
+                        // waiting there, so back-to-back frames cannot starve it.
                         move || {
-                            if let Some(window_state) = weak_state.upgrade() {
-                                display_link_frame(&window_state);
+                            if frame_queued.replace(true) {
+                                return;
                             }
+                            let job = MainThreadBound::new(
+                                (weak_state.clone(), frame_queued.clone()),
+                                marker,
+                            );
+                            DispatchQueue::main().exec_async(move || {
+                                let Some(marker) = MainThreadMarker::new() else {
+                                    return;
+                                };
+                                let (weak_state, frame_queued) = job.into_inner(marker);
+                                frame_queued.set(false);
+                                if let Some(window_state) = weak_state.upgrade() {
+                                    display_link_frame(&window_state);
+                                }
+                            });
                         },
                     ))
                 });
@@ -3332,6 +3349,15 @@ extern "C" fn window_did_change_occlusion_state(this: &AnyObject, _: Sel, _: *mu
         .occlusionState()
         .contains(NSWindowOcclusionState::Visible)
     {
+        // HERDR: from zed #67878 (a display that wakes keeps its ID but not the view's link).
+        if let FrameSource::View(frames) = &lock.frame_source {
+            let frames = frames.clone();
+            let native_view = lock.native_view.cast::<NSView>();
+            // AppKit may call back into the view while creating the link.
+            drop(lock);
+            rebuild_view_display_link(&frames, native_view);
+            lock = window_state.lock();
+        }
         lock.move_traffic_light();
         lock.start_display_link();
     } else {
@@ -3341,6 +3367,27 @@ extern "C" fn window_did_change_occlusion_state(this: &AnyObject, _: Sel, _: *mu
     // The only visibility source: AppKit posts this for covering, minimizing,
     // hiding, Space switches, and display sleep alike.
     report_visibility(&window_state);
+}
+
+/// Replaces the view's `CADisplayLink` when its window becomes visible.
+///
+/// Works around a macOS bug: when a display wakes or reconnects and keeps its
+/// `CGDirectDisplayID`, AppKit's view display link can stay bound to the display
+/// object macOS discarded, so it reports itself unpaused but never fires again.
+/// AppKit only rebinds the link when the window's display ID changes, which is
+/// why moving the window to another display revived it. macOS occludes windows
+/// while their display sleeps or reconnects and marks them visible once it is
+/// ready, so a link created then binds to the live display.
+fn rebuild_view_display_link(frames: &DisplayLinkFrames, native_view: NonNull<NSView>) {
+    frames.rebuild(|target, selector| {
+        // The window is visible, so its `GPUIView` is alive, and `DisplayLink`
+        // supplies a target implementing `selector`.
+        unsafe {
+            native_view
+                .as_ref()
+                .displayLinkWithTarget_selector(target, selector)
+        }
+    });
 }
 
 extern "C" fn window_did_resize(this: &AnyObject, _: Sel, _: *mut AnyObject) {
@@ -3736,6 +3783,9 @@ fn display_link_frame(window_state: &Rc<Mutex<MacWindowState>>) {
     let FrameSource::View(frames) = &lock.frame_source else {
         return;
     };
+    if !frames.is_active() {
+        return;
+    }
     let frames = frames.clone();
     let Some(mut callback) = lock.request_frame_callback.take() else {
         return;

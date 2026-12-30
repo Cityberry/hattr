@@ -1,14 +1,9 @@
-// Add a machine: the hosts in ~/.ssh/config to pick from (or type one),
-// each added with one click (`hc machine add`). When the machine needs
-// something first (herdr-core installed there, a password, a new host
-// key), the picker explains what to run in a terminal. Machines that need
-// no answers are added quietly. Opened as a dialog
-// (`mod.open machine-add`); the sidebars' Add machine and the welcome
-// open it.
-
+// Add a device to your herd or connect a machine over SSH.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextView } from "gpui-base";
-import { hc, exec, home, readTextFile, theme, props, closeOverlay, run } from "herdr";
+import { hc, exec, home, readTextFile, shared, theme, props, closeOverlay, run } from "herdr";
+import { HerdAdd } from "./herd.js";
+// HATTR: through Cloudflare with no open port (a .hattr file, or a server from zero).
 import { Cloud } from "./cloud.js";
 
 const I = (name) => `mods/workspace-chrome/${name}.svg`;
@@ -57,8 +52,74 @@ async function parseConfig(text, hosts = [], depth = 0) {
   return hosts;
 }
 
+function rgb(hex) {
+  const value = hex.slice(1, 7);
+  return [0, 2, 4].map(offset => parseInt(value.slice(offset, offset + 2), 16));
+}
+
+function mix(from, to, amount) {
+  const end = rgb(to);
+  return "#" + rgb(from).map((value, i) =>
+    Math.round(value + (end[i] - value) * amount).toString(16).padStart(2, "0")
+  ).join("");
+}
+
+function luminance(color) {
+  const [r, g, b] = rgb(color).map(value => {
+    const channel = value / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a, b) {
+  const light = Math.max(a, b);
+  const dark = Math.min(a, b);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+// Keep the surface and text colors in sync with Settings, which loads separately.
+export function surfaces(t) {
+  // Some layouts use a terminal background that cannot carry chrome text.
+  const foregroundLuminance = luminance(t.foreground);
+  const base = [t.background, t.popover, t.surface].find(color =>
+    color && contrast(foregroundLuminance, luminance(color)) >= 4.5
+  ) ?? t.background;
+  const dark = luminance(base) < 0.179;
+  const tintInk = contrast(foregroundLuminance, luminance(base)) >= 4.5
+    ? t.foreground : dark ? "#ffffff" : "#000000";
+  const tint = amount => mix(base, tintInk, amount);
+  const canvas = dark ? base : tint(0.033);
+  const card = dark ? tint(0.055) : base;
+  const canvasLuminance = luminance(canvas);
+  const cardLuminance = luminance(card);
+  const ink = cardLuminance < 0.179 ? "#ffffff" : "#000000";
+  const readable = color => {
+    if (!color) return ink;
+    for (let step = 0; step < 10; step++) {
+      const candidate = step === 0 ? color : mix(color, ink, step / 10);
+      const light = luminance(candidate);
+      if (contrast(light, canvasLuminance) >= 4.5 && contrast(light, cardLuminance) >= 4.5) return candidate;
+    }
+    return ink;
+  };
+  const foreground = readable(t.foreground);
+  const muted = readable(t.muted);
+  const dim = readable(tint(dark ? 0.55 : 0.61));
+  const danger = readable(t.blocked);
+  const control = tint(dark ? 0.11 : 0.055);
+  const controlHover = tint(dark ? 0.17 : 0.095);
+  return { canvas, card, control, controlHover, foreground, muted, dim, danger };
+}
+
+const herdEnabled = () => Boolean(shared("herd.enabled"));
+
 export default class MachineAdd extends View {
   init(_props, cx) {
+    const options = props();
+    this.fromSettings = options?.from === "settings";
+    this.herdOn = herdEnabled();
+    this.tab = !this.herdOn || options?.tab === "ssh" ? "ssh" : "herd";
     this.hosts = null;
     this.added = [];
     this.state = {}; // target -> "adding" | error text
@@ -68,28 +129,28 @@ export default class MachineAdd extends View {
     this.input = InputState.new({ placeholder: "user@host" });
     this.input.on("change", (_e, cx) => { this.typed = this.input.value(); cx.notify(); });
     this.input.on("submit", (_e, cx) => this.add(this.typed, cx));
-    this.inputFocused = true;
+    this.inputFocused = false;
     this.input.on("focus", (_e, cx) => { this.inputFocused = true; cx.notify(); });
     this.input.on("blur", (_e, cx) => { this.inputFocused = false; cx.notify(); });
-    this.input.focus();
-    cx.timer.after(600, () => this.input.focus());
     this.macs = {}; // target -> { name, core } for an added Mac
     this.opened = {};
     this.handle = cx.focus_handle();
     // HATTR: ssh (Herdr's way), or through Cloudflare with no open port:
     // a .hattr file, or a server set up from zero. Others open it on a tab
     // with mod.open {name: "machine-add", props: {mode: "file" | "server", ssh?, name?, file?}}.
-    const asked = props()?.mode;
-    this.mode = ["file", "server"].includes(asked) ? asked : "ssh";
+    if (["file", "server"].includes(options?.mode)) this.tab = options.mode;
     this.cloud = new Cloud(() => cx.notify(), () => this.hosts, {
       hold: (held) => run("overlay.hold", { id: props().overlay, held }),
-      close: () => this.close(),
+      close: () => this.dismiss(),
       next: (machine) => run("mod.open", { name: "server-tools", props: { machine } }),
     });
-    if (props()?.ssh) this.cloud.sshInput.set_value(String(props().ssh));
-    if (props()?.name) this.cloud.nameInput.set_value(String(props().name));
-    if (props()?.file) this.cloud.file = String(props().file);
+    if (options?.ssh) this.cloud.sshInput.set_value(String(options.ssh));
+    if (options?.name) this.cloud.nameInput.set_value(String(options.name));
+    if (options?.file) this.cloud.file = String(options.file);
     this.gates = {}; // target -> true: the server runs a hattr-gate too
+    this.handle.focus();
+    if (this.tab === "herd") this.herd = new HerdAdd(this, options, cx);
+    else cx.timer.after(150, () => { if (this.tab === "ssh") this.input.focus(); });
     cx.spawn(async (cx) => {
       this.hosts = await parseConfig(await readTextFile(`${home()}/.ssh/config`).catch(() => null));
       await this.refresh();
@@ -112,7 +173,7 @@ export default class MachineAdd extends View {
   async refresh() {
     const r = await hc(["machine", "ls", "--json"]).catch(() => null);
     try {
-      this.added = r?.code === 0 ? (JSON.parse(r.stdout).machines ?? []).filter((m) => !m.temporary) : [];
+      this.added = r?.code === 0 ? (JSON.parse(r.stdout).machines ?? []).filter((m) => !m.temporary && !m.network) : [];
     } catch {
       this.added = [];
     }
@@ -135,6 +196,7 @@ export default class MachineAdd extends View {
   add(target, cx) {
     target = target.trim();
     if (!target || this.state[target] === "adding") return;
+    this.tab = "ssh";
     this.pending.delete(target);
     this.state[target] = "adding";
     cx.notify();
@@ -185,8 +247,8 @@ export default class MachineAdd extends View {
       .child(div().text_size(12.5).text_color(t.muted).child(`Run this on ${m.name} once:`))
       .child(h_flex().gap(8).items_center()
         .child(div().flex_1().min_w(0).text_size(12).text_color(t.foreground).child(command))
-        .child(div().id(`ma-logout-copy-${m.name}`).px(10).py(4).rounded(6).bg(t.raised).text_color(t.foreground)
-          .text_size(12).cursor_pointer().hover(s => s.bg(t.hover))
+        .child(div().id(`ma-logout-copy-${m.name}`).px(10).py(4).rounded(6).bg(t.control).text_color(t.foreground)
+          .text_size(12).cursor_pointer().hover(s => s.bg(t.controlHover))
           .on_click((_e, cx) => { cx.write_to_clipboard(command); this.copiedCommand = command; cx.notify(); })
           .child(this.copiedCommand === command ? "Copied" : "Copy")));
   }
@@ -210,7 +272,7 @@ export default class MachineAdd extends View {
           .text_color(t.muted)
           .child("macOS asks on the Mac's own screen before an agent reads Desktop, Documents or Downloads, and waits until someone answers. Give herdr-core Full Disk Access there and it never asks again: in the list, press + and pick this file:"),
       )
-      .child(div().px(8).py(4).rounded(6).bg(t.background).border_1().border_color(t.border).text_size(12).text_color(t.foreground).child(mac.core))
+      .child(div().px(8).py(4).rounded(6).bg(t.canvas).border_1().border_color(t.border).text_size(12).text_color(t.foreground).child(mac.core))
       .child(
         h_flex()
           .gap(8)
@@ -223,8 +285,8 @@ export default class MachineAdd extends View {
               .flex()
               .items_center()
               .rounded(7)
-              .bg(t.solid)
-              .text_color(t.solid_foreground)
+              .bg(t.accent)
+              .text_color(t.accent_foreground)
               .text_size(12)
               .font_medium()
               .cursor_pointer()
@@ -240,9 +302,60 @@ export default class MachineAdd extends View {
       );
   }
 
-  close() {
+  dismiss(cx) {
+    if (this.dismissing) return;
+    const id = props().overlay;
+    const finish = () => {
+      closeOverlay(id);
+      if (this.fromSettings) run("app.settings", { section: "machines" });
+    };
+    this.dismissing = true;
     this.cloud?.login.stop(); // HATTR: a Cloudflare login still waiting stops with the dialog
-    closeOverlay(props().overlay);
+    // HATTR: the Cloudflare setup closes it when done, without a cx.
+    if (!this.herd || !cx) { this.herd?.close(); finish(); return; }
+    cx.spawn(async () => {
+      await this.herd.close();
+      finish();
+    });
+    cx.notify();
+  }
+
+  close() {
+    return this.herd?.close();
+  }
+
+  selectTab(tab, cx) {
+    if (this.tab === tab || this.working()) return;
+    this.tab = tab;
+    if (tab === "ssh") this.input.focus();
+    else {
+      this.input.blur();
+      this.handle.focus();
+      if (tab === "herd") this.herd ??= new HerdAdd(this, {}, cx);
+    }
+    cx.notify();
+  }
+
+  // HATTR: how the machine is reached: Herdr's herd (when it's on), ssh, or
+  // through Cloudflare with no open port.
+  tabs(t) {
+    const tab = (id, label, sub) => {
+      const on = this.tab === id;
+      return v_flex().id(`ma-tab-${id}`).flex_1().min_w(0).px(10).py(8).gap(2).rounded(8).border_1()
+        .border_color(on ? t.accent : t.input).when(on, (el) => el.bg(t.accent + "10"))
+        .cursor_pointer().hover((s) => s.border_color(on ? t.accent : t.ring))
+        .on_click((_e, cx) => this.selectTab(id, cx))
+        .child(h_flex().gap(6).items_center()
+          .child(div().text_size(12.8).font_medium().text_color(t.foreground).child(label))
+          .when(id === "herd" && this.herd?.status?.joined === false, el => el.child(div().px(5).rounded(4).bg(t.accent + "24")
+            .text_color(t.accent).text_size(10).child("Recommended"))))
+        .child(div().text_size(11.5).text_color(t.dim).child(sub));
+    };
+    return h_flex().gap(8)
+      .when(this.herdOn, (el) => el.child(tab("herd", "Your herd", "Herdr's encrypted network")))
+      .child(tab("ssh", "Over ssh", "Herdr core: ssh stays open"))
+      .child(tab("file", "From a .hattr file", "Hattr core: no open port"))
+      .child(tab("server", "Set up a server", "Hattr core, from zero"));
   }
 
   // HATTR: setting a server up or adding one from a file: stay open till it's done.
@@ -251,17 +364,17 @@ export default class MachineAdd extends View {
   }
 
   key(e, cx) {
-    if (e.key === "escape" && !this.working()) { this.close(); cx.stop_propagation(); }
+    if (e.key === "escape" && !this.working()) { this.dismiss(cx); cx.stop_propagation(); }
   }
 
   message(t, target) {
     const text = String(this.state[target]).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     const command = `hc machine add ${shellArg(target)}`;
     return v_flex().gap(5)
-      .child(div().text_size(12).text_color(t.blocked).child(TextView.html(`ma-message-${target}`, `<span>${text}</span>`).selectable(true)))
+      .child(div().text_size(12).text_color(t.danger).child(TextView.html(`ma-message-${target}`, `<span>${text}</span>`).selectable(true)))
       .when(this.pending.has(target), (el) => el.child(h_flex().child(div()
-        .id(`ma-copy-${target}`).px(10).py(4).rounded(6).bg(t.raised).text_color(t.foreground)
-        .text_size(12).cursor_pointer().hover(s => s.bg(t.hover))
+        .id(`ma-copy-${target}`).px(10).py(4).rounded(6).bg(t.control).text_color(t.foreground)
+        .text_size(12).cursor_pointer().hover(s => s.bg(t.controlHover))
         .on_click((_e, cx) => { cx.write_to_clipboard(command); this.copiedCommand = command; cx.notify(); })
         .child(this.copiedCommand === command ? "Copied" : "Copy"))));
   }
@@ -283,11 +396,11 @@ export default class MachineAdd extends View {
               .rounded(7)
               .border_1()
               .border_color(t.input)
-              .bg(t.raised)
+              .bg(t.control)
               .text_size(12)
               .font_medium()
               .cursor_pointer()
-              .hover((s) => s.bg(t.hover))
+              .hover((s) => s.bg(t.controlHover))
               .on_click((_e, cx) => this.add(target, cx))
               .child("Add");
     const idle = !done && !st;
@@ -301,8 +414,7 @@ export default class MachineAdd extends View {
           .gap(10)
           .items_center()
           .rounded(8)
-          .hover((s) => s.bg(t.hover))
-          .when(idle, (el) => el.cursor_pointer().on_click((_e, cx) => this.add(target, cx)))
+          .when(idle, (el) => el.cursor_pointer().hover(s => s.bg(t.controlHover)).on_click((_e, cx) => this.add(target, cx)))
           .child(svg(I("server")).size(15).text_color(t.muted))
           .child(div().flex_none().text_size(13).text_color(t.foreground).child(label))
           .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.dim).child(sub ?? ""))
@@ -315,44 +427,11 @@ export default class MachineAdd extends View {
       .when(machine?.keeps_running_after_logout === false, el => el.child(this.logoutCard(t, machine)));
   }
 
-  render() {
-    const t = theme();
+  ssh(t) {
     const hosts = this.hosts ?? [];
-    return v_flex()
-      .id("machine-add")
-      .track_focus(this.handle)
-      .on_key_down((e, cx) => this.key(e, cx))
-      .w_full()
-      .min_h(0)
-      .p(18)
-      .bg(t.popover)
-      .text_color(t.foreground)
-      .child(h_flex().items_center().child(div().flex_1().text_size(15).font_semibold().child("Add a machine")).when(!this.working(), (el) => el.child(div().id("ma-esc").px(6).py(2).rounded(5).text_size(11).text_color(t.dim).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => this.close()).child("Esc"))))
-      .child(this.tabs(t))
-      .when(this.mode !== "ssh", (el) => el.child(div().pt(14).child(this.mode === "file" ? this.cloud.renderFile(t) : this.cloud.renderServer(t))))
-      .when(this.mode === "ssh", (el) => el.child(this.sshBody(t, hosts)));
-  }
-
-  // HATTR: how the machine is reached.
-  tabs(t) {
-    const tab = (id, label, sub) => {
-      const on = this.mode === id;
-      return v_flex().id(`ma-tab-${id}`).flex_1().min_w(0).px(10).py(8).gap(2).rounded(8).border_1()
-        .border_color(on ? t.accent : t.input).when(on, (el) => el.bg(t.accent + "10"))
-        .cursor_pointer().hover((s) => s.border_color(on ? t.accent : t.ring))
-        .on_click((_e, cx) => { if (!this.working()) { this.mode = id; cx.notify(); } })
-        .child(div().text_size(12.8).font_medium().text_color(t.foreground).child(label))
-        .child(div().text_size(11.5).text_color(t.dim).child(sub));
-    };
-    return h_flex().pt(12).gap(8)
-      .child(tab("ssh", "Over ssh", "Herdr core: ssh stays open"))
-      .child(tab("file", "From a .hattr file", "Hattr core: no open port"))
-      .child(tab("server", "Set up a server", "Hattr core, from zero"));
-  }
-
-  sshBody(t, hosts) {
-    return v_flex().w_full().min_h(0).flex_shrink(1)
-      .child(div().pt(14).text_size(12.8).line_height("19px").text_color(t.muted)
+    return v_flex().min_h(0)
+      // HATTR
+      .child(div().pt(6).text_size(12.8).line_height("19px").text_color(t.muted)
         .child("A VPS, a Mac mini, a box at home: Hattr reaches it over ssh, and agents there keep running while your laptop sleeps."))
       .child(div().pt(16).pb(6).text_size(11.5).font_medium().text_color(t.dim).child(hosts.length ? "From your ssh config" : "Your ssh config lists no hosts"))
       .child(
@@ -384,7 +463,7 @@ export default class MachineAdd extends View {
               .rounded(8)
               .border_1()
               .border_color(this.inputFocused ? t.accent : t.input)
-              .bg(t.background)
+              .bg(t.canvas)
               .text_size(13)
               .text_color(t.foreground),
           )
@@ -396,16 +475,44 @@ export default class MachineAdd extends View {
               .flex()
               .items_center()
               .rounded(8)
-              .bg(t.solid)
-              .text_color(t.solid_foreground)
+              .bg(t.accent)
+              .text_color(t.accent_foreground)
               .text_size(12.5)
               .font_medium()
               .when(!this.typed.trim(), (el) => el.opacity(0.4))
-              .cursor_pointer()
+              .cursor_pointer().hover(s => s.opacity(0.9))
               .on_click((_e, cx) => this.add(this.typed, cx))
               .child("Add"),
           ),
       )
       .when(Boolean(this.typed.trim() && this.state[this.typed.trim()]), (el) => el.child(div().pt(6).child(this.message(t, this.typed.trim()))));
+  }
+
+  render() {
+    const colors = theme();
+    const t = { ...colors, ...surfaces(colors) };
+    const title = this.tab === "ssh" ? "Add a machine" : this.herd?.title ?? "Add a machine";
+    return v_flex().id("machine-add").track_focus(this.handle)
+      .on_key_down((e, cx) => this.key(e, cx))
+      .on_action("overlay.close", (_e, cx) => { this.dismiss(cx); cx.stop_propagation(); }).w_full().min_h(0)
+      .max_h(620)
+      .overflow_y_scroll().p(16).gap(10).bg(t.canvas).text_color(t.foreground)
+      .child(h_flex().gap(10).items_center()
+        .when(this.fromSettings, el => el.child(div().id("ma-settings-back").px(8).py(4).rounded(6)
+          .text_size(12.5).text_color(t.dim).cursor_pointer().hover(s => s.bg(t.controlHover).text_color(t.foreground))
+          .on_click((_e, cx) => this.dismiss(cx)).child(this.herdOn ? "‹ Your herd" : "‹ Machines")))
+        .when(this.fromSettings, el => el.child(div().text_size(13).text_color(t.dim).child("/")))
+        .child(div().flex_1().min_w(0).truncate().text_size(this.fromSettings ? 16 : 20).font_semibold().child(title))
+        .when(!this.working(), el => el.child(div().id("ma-esc").size(28).min_w(28).rounded(7).flex().items_center().justify_center().text_color(t.dim)
+          .cursor_pointer().role("button").accessibility_label("Close Add a machine")
+          .hover(s => s.bg(t.controlHover).text_color(t.foreground)).on_click((_e, cx) => this.dismiss(cx))
+          .child(svg(I("x")).size(15)))))
+      .when(this.dismissing, el => el.child(div().text_size(12).text_color(t.muted).child("Closing…")))
+      // HATTR: Hattr's tabs always show (ssh or Cloudflare), the herd's with them when it's on.
+      .when(!this.dismissing, el => el.child(this.tabs(t))
+        .child(this.tab === "ssh" ? this.ssh(t)
+          : this.tab === "file" ? this.cloud.renderFile(t)
+          : this.tab === "server" ? this.cloud.renderServer(t)
+          : this.herd.render(t)));
   }
 }
