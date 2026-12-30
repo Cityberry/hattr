@@ -4,6 +4,9 @@ Hattr's own notes, shown in What's new. Format as Herdr's CHANGELOG.md:
 `## [version] - date`, `<!-- spotlight -->` to open the window once after an
 update, `- **Headline** detail`.
 
+## [0.7.3] - 2026-12-30
+- **Long output arrives whole** Commands run on a server through its Hattr tunnel no longer lose the end of long output now and then. A server gets this when its hattr-gate is updated.
+
 ## [0.7.2] - 2026-12-30
 <!-- spotlight -->
 - **Updates your way** Settings › Updates: Automatic, Notify only or Off, with a separate Download step.
