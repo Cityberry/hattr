@@ -633,3 +633,29 @@ test("Add a machine closes Settings before opening the settings hand-off", () =>
     ]);
   } finally { Object.assign(globalThis, { window: previous }); }
 });
+
+// HATTR: the About page's links, and the line five clicks on the logo reveal.
+test("About links out, and its logo reveals one more line on the fifth click", () => {
+  record = true;
+  try {
+    const view = new Settings();
+    const opened: string[] = [];
+    const cx = { notify: () => {}, open_url: (url: string) => opened.push(url) };
+    const open = (id: string) => control(view.about({}), id)!.click!({}, cx);
+    for (let i = 0; i < 4; i++) open("st-about-logo");
+    expect(control(view.about({}), "st-about-psst")).toBeUndefined();
+    open("st-about-logo");
+    for (const id of ["psst", "herdr", "cityberry", "author", "repo", "license", "notices"]) open(`st-about-${id}`);
+    expect(opened).toEqual([
+      "https://github.com/mervancanturk/hastr",
+      "https://github.com/herdrdev/herdr-app",
+      "https://github.com/Cityberry",
+      "https://github.com/mervancanturk",
+      "https://github.com/Cityberry/hattr",
+      "https://github.com/Cityberry/hattr/blob/main/LICENSE",
+      "https://github.com/Cityberry/hattr/blob/main/THIRD-PARTY-NOTICES",
+    ]);
+  } finally {
+    record = false;
+  }
+});

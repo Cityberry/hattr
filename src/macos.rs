@@ -70,6 +70,8 @@ pub(crate) fn menus(layouts: &[String], shown: Option<&str>) -> Vec<Menu> {
         .chain([MenuItem::separator(), command("Next Layout", "layout.switch")]);
     vec![
         Menu::new("Hattr").items([
+            // HATTR: Settings > About.
+            command("About Hattr", "app.settings:about"),
             command("What's New", "app.whats_new"),
             command("Check for Updates…", "app.settings:updates"),
             MenuItem::separator(),

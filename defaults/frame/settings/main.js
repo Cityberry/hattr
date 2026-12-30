@@ -9,7 +9,7 @@ import { herdEnabled, herdPage } from "./pages/herd.js";
 import { alertsPage } from "./pages/alerts.js";
 import { updatesPage } from "./pages/updates.js";
 import { privacyPage } from "./pages/privacy.js";
-// HATTR: a yayla's own settings, how machines are reached, Hattr's updates row.
+// HATTR: a yayla's own settings, how machines are reached, Hattr's updates row, About.
 import { hattrSettings } from "./hattr.js";
 
 const sections = () => [
@@ -19,6 +19,8 @@ const sections = () => [
   { id: "alerts", title: "Alerts", icon: "bell" },
   { id: "updates", title: "Updates", icon: "refresh" },
   { id: "privacy", title: "Privacy", icon: "shield" },
+  // HATTR: the About page (frame/settings/hattr.js).
+  { id: "about", title: "About", icon: "info" },
 ];
 
 export default class Settings extends View {
