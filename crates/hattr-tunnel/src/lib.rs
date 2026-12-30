@@ -43,6 +43,8 @@ const CHUNK: usize = 32 * 1024;
 const POLL: Duration = Duration::from_millis(10);
 const HANDSHAKE_WAIT: Duration = Duration::from_secs(20);
 const PING_EVERY: Duration = Duration::from_secs(25);
+/// How long closing waits for the other side's close.
+const CLOSE_WAIT: Duration = Duration::from_secs(5);
 
 /// Frame kinds after the handshake.
 pub mod kind {
@@ -290,6 +292,10 @@ impl<S: Pollable> Channel<S> {
     fn close(&mut self) {
         let _ = self.ws.close(None);
         let _ = self.ws.flush();
+        // Read what the peer already sent, up to its close: dropping a socket
+        // with unread data resets it, and the peer loses the end of our output.
+        let until = Instant::now() + CLOSE_WAIT;
+        while Instant::now() < until && !matches!(read_ws(&mut self.ws), Ok(Got::Closed) | Err(_)) {}
     }
 }
 
