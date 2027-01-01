@@ -4,6 +4,10 @@ Hattr's own notes, shown in What's new. Format as Herdr's CHANGELOG.md:
 `## [version] - date`, `<!-- spotlight -->` to open the window once after an
 update, `- **Headline** detail`.
 
+## [0.7.5] - 2027-01-01
+- **Herd invite codes** Add a machine › Herd now takes Herdr's new `herdr-invite/1:` codes.
+- **Newer herdr-core needed** Herd still asks for a herdr-core newer than 0.1.23; everything else works as before.
+
 ## [0.7.4] - 2026-12-31
 - **About** Settings › About shows Hattr's version and links to its source and licenses; on a Mac, also from Hattr › About Hattr.
 
