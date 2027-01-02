@@ -83,3 +83,4 @@ after 1.0: no new features, only upstream merges, fixes and security.
 | 2026-12-06 | a5b0c75 | 6900576 | hattr-v0.7.1 |
 | 2026-12-30 | 51704c8 (v0.1.21) | 7f3681e | hattr-v0.7.2 |
 | 2027-01-01 | c42f0c0 | 6f5baa7 | hattr-v0.7.5 |
+| 2027-01-02 | 6894153 | 88887a6 | hattr-v0.7.6 |
