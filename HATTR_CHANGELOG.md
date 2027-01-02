@@ -4,6 +4,10 @@ Hattr's own notes, shown in What's new. Format as Herdr's CHANGELOG.md:
 `## [version] - date`, `<!-- spotlight -->` to open the window once after an
 update, `- **Headline** detail`.
 
+## [0.7.6] - 2027-01-02
+- **Leaving a herd** Settings now says what leaving does on this computer, including when you are its last admin.
+- **Leave even when it fails** If leaving a herd fails, you can now remove it from this computer anyway.
+
 ## [0.7.5] - 2027-01-01
 - **Herd invite codes** Add a machine › Herd now takes Herdr's new `herdr-invite/1:` codes.
 - **Newer herdr-core needed** Herd still asks for a herdr-core newer than 0.1.23; everything else works as before.
